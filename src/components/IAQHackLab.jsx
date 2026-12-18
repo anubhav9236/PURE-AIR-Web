@@ -83,14 +83,15 @@ export default function IAQHackLab({ hotspot }) {
   );
 
   // Location-personalised indoor concentration estimate for the selected city.
+  const baselinePm25 = hotspot?.pm25 ?? hotspot?.nearestReferencePm25 ?? 0;
   const indoorEstimate = useMemo(
     () =>
       estimateIndoorPM25({
-        outdoorPM25: hotspot?.pm25 ?? 0,
+        outdoorPM25: baselinePm25,
         filterACH: crStats.ach,
         infiltrationACH: INFILTRATION_ACH[sealLevel]
       }),
-    [hotspot?.pm25, crStats.ach, sealLevel]
+    [baselinePm25, crStats.ach, sealLevel]
   );
 
   return (
@@ -447,7 +448,11 @@ export default function IAQHackLab({ hotspot }) {
             <span className="text-2xl font-black text-rose-700 mt-1 block">
               {indoorEstimate.outdoorPM25} <span className="text-sm">µg/m³</span>
             </span>
-            <span className="text-[11px] text-slate-600">{hotspot?.name}</span>
+            <span className="text-[11px] text-slate-600">
+              {hotspot?.pm25 === null && hotspot?.nearestReferenceCity
+                ? `${hotspot?.name} (Ref: ${hotspot.nearestReferenceCity})`
+                : hotspot?.name}
+            </span>
           </div>
 
           <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200">

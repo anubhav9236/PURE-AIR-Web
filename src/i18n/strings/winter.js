@@ -111,5 +111,12 @@ export const winterStrings = {
   'winter.mapHint': {
     en: 'Click any station marker to inspect AQI, distance, and reporting time.',
     hi: 'AQI, दूरी और रिपोर्ट समय देखने के लिए किसी भी स्टेशन मार्कर पर क्लिक करें।'
+  },
+  'winter.aqiStandardLabel': { en: 'AQI Standard', hi: 'AQI मानक' },
+  'winter.mainPollutant': { en: 'Main Pollutant', hi: 'मुख्य प्रदूषक' },
+  'winter.reliabilityStatus': { en: 'Data Reliability', hi: 'डेटा विश्वसनीयता' },
+  'winter.sourceComparisonTitle': {
+    en: 'Provider & AQI Standard Comparison (Never Mixed)',
+    hi: 'डेटा स्रोत और AQI मानक तुलना (अलग-अलग दर्शाए गए)'
   }
 };

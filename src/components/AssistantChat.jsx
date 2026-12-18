@@ -49,16 +49,26 @@ function renderEmphasis(text) {
 export default function AssistantChat({ hotspot }) {
   const { t, lang } = useLanguage();
 
-  const buildGreeting = () => ({
-    id: 1,
-    sender: 'bot',
-    text:
-      lang === 'hi'
-        ? `नमस्ते! मैं आपका PureAir Life सहायक हूँ, जो Google Gemini Flash पर आधारित है।\n\n**${hotspot.name}** की संदर्भ स्थिति **${translatePhrase(hotspot.status, lang)} (AQI ${hotspot.aqi}, PM2.5: ${hotspot.pm25} µg/m³)** है, जिसका कारण ${translatePhrase(hotspot.smogType, lang)} है।\n\nआज सबसे सुरक्षित बाहरी समय **${hotspot.safeWindow}** है।\n\nसुरक्षित यात्रा, बच्चों के मास्क, DIY कॉर्सी-रोज़ेंथल फ़िल्टर, कम-प्रदूषण रसोई या कमरे की सील के बारे में पूछें!`
-        : `Hello! I am your PureAir Life AI Assistant, powered by Google Gemini Flash.\n\nThe reference baseline for **${hotspot.name}** is **${hotspot.status} (AQI ${hotspot.aqi}, PM2.5: ${hotspot.pm25} µg/m³)**, driven by ${hotspot.smogType}.\n\nThe safest diurnal outdoor window today is **${hotspot.safeWindow}**.\n\nAsk me about safe transit times, paediatric mask guidelines, DIY Corsi-Rosenthal filter builds, low-emission cooking, or room sealing!`,
-    source: 'reference',
-    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  });
+  const buildGreeting = () => {
+    const hasBaseline = hotspot.aqi !== null && hotspot.aqi !== undefined;
+    const baselineEn = hasBaseline
+      ? `The reference baseline for **${hotspot.name}** is **${hotspot.status} (AQI ${hotspot.aqi}, PM2.5: ${hotspot.pm25} µg/m³)**, driven by ${hotspot.smogType}.`
+      : `Direct local baseline AQI for **${hotspot.name}** is **unavailable** (nearest CPCB hub: ${hotspot.nearestReferenceCity ?? 'regional station'}, ~${hotspot.nearestReferenceDistanceKm ?? '—'} km). Open **Winter Shield** to inspect live CAMS model estimates and nearby station readings.`;
+    const baselineHi = hasBaseline
+      ? `**${hotspot.name}** की संदर्भ स्थिति **${translatePhrase(hotspot.status, lang)} (AQI ${hotspot.aqi}, PM2.5: ${hotspot.pm25} µg/m³)** है, जिसका कारण ${translatePhrase(hotspot.smogType, lang)} है।`
+      : `**${hotspot.name}** के लिए प्रत्यक्ष स्थानीय बेसलाइन AQI **उपलब्ध नहीं** है (नज़दीकी CPCB केंद्र: ${hotspot.nearestReferenceCity ?? 'क्षेत्रीय स्टेशन'}, ~${hotspot.nearestReferenceDistanceKm ?? '—'} किमी)। लाइव डेटा और नज़दीकी स्टेशन तुलना देखने के लिए **विंटर शील्ड** खोलें।`;
+
+    return {
+      id: 1,
+      sender: 'bot',
+      text:
+        lang === 'hi'
+          ? `नमस्ते! मैं आपका PureAir Life सहायक हूँ, जो Google Gemini Flash पर आधारित है।\n\n${baselineHi}\n\nआज सबसे सुरक्षित बाहरी समय **${hotspot.safeWindow}** है।\n\nसुरक्षित यात्रा, बच्चों के मास्क, DIY कॉर्सी-रोज़ेंथल फ़िल्टर, कम-प्रदूषण रसोई या कमरे की सील के बारे में पूछें!`
+          : `Hello! I am your PureAir Life AI Assistant, powered by Google Gemini Flash.\n\n${baselineEn}\n\nThe safest diurnal outdoor window today is **${hotspot.safeWindow}**.\n\nAsk me about safe transit times, paediatric mask guidelines, DIY Corsi-Rosenthal filter builds, low-emission cooking, or room sealing!`,
+      source: 'reference',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+  };
 
   const [messages, setMessages] = useState(
     /** @type {import('../types').ChatMessage[]} */ ([buildGreeting()])

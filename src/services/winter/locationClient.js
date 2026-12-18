@@ -7,6 +7,7 @@
  * @typedef {{
  *   id?: string,
  *   name: string,
+ *   nameHi?: string,
  *   displayName?: string,
  *   state?: string,
  *   district?: string,

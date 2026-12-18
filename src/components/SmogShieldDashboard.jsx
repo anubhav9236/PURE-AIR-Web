@@ -35,8 +35,13 @@ export default function SmogShieldDashboard({
 
   // The curve only depends on the selected city, so avoid recomputing it on
   // every unrelated re-render.
-  const diurnalData = useMemo(() => generateDiurnalCurve(hotspot.pm25, lang), [hotspot.pm25, lang]);
-  const currentCategory = getAQICategory(hotspot.aqi, lang);
+  const hasBaselineAqi = hotspot.aqi !== null && hotspot.pm25 !== null;
+  const effectiveCurvePm25 = hotspot.pm25 ?? hotspot.nearestReferencePm25 ?? 0;
+  const diurnalData = useMemo(
+    () => generateDiurnalCurve(effectiveCurvePm25, lang),
+    [effectiveCurvePm25, lang]
+  );
+  const currentCategory = getAQICategory(hotspot.aqi ?? 0, lang);
   const profileData = VULNERABLE_PROFILES[selectedVulnerability];
 
   // Resolved once on mount: reading the clock during render would make the
@@ -88,24 +93,34 @@ export default function SmogShieldDashboard({
 
             <div
               className={`p-4 rounded-2xl border ${
-                hotspot.aqi > 250
-                  ? 'bg-rose-50 border-rose-200 text-rose-900'
-                  : 'bg-amber-50 border-amber-200 text-amber-900'
+                !hasBaselineAqi
+                  ? 'bg-slate-100 border-slate-300 text-slate-900'
+                  : hotspot.aqi > 250
+                    ? 'bg-rose-50 border-rose-200 text-rose-900'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
               }`}
             >
               <div className="flex items-start gap-3">
                 <AlertTriangle
                   className={`w-5 h-5 shrink-0 mt-0.5 ${
-                    hotspot.aqi > 250 ? 'text-rose-600' : 'text-amber-600'
+                    !hasBaselineAqi
+                      ? 'text-slate-600'
+                      : hotspot.aqi > 250
+                        ? 'text-rose-600'
+                        : 'text-amber-600'
                   }`}
                   aria-hidden="true"
                 />
                 <div>
                   <span className="font-bold text-sm sm:text-base">
-                    {t('dash.status')} {translatePhrase(hotspot.status, lang)} (AQI {hotspot.aqi})
+                    {hasBaselineAqi
+                      ? `${t('dash.status')} ${translatePhrase(hotspot.status, lang)} (AQI ${hotspot.aqi})`
+                      : 'Verified baseline / direct station data currently unavailable'}
                   </span>
                   <p className="text-xs sm:text-sm mt-1 leading-relaxed font-medium">
-                    {currentCategory.advice}
+                    {hasBaselineAqi
+                      ? currentCategory.advice
+                      : `${hotspot.name} has no dedicated 37-city reference baseline. Open Winter Shield for live satellite/model estimates and nearby station distances (nearest reference hub: ${hotspot.nearestReferenceCity || 'N/A'}, ${hotspot.nearestReferenceDistanceKm ?? '?'} km away).`}
                   </p>
                 </div>
               </div>
@@ -118,10 +133,14 @@ export default function SmogShieldDashboard({
                   {t('dash.pm25')}
                 </dt>
                 <dd className="mt-1">
-                  <span className="text-2xl font-black text-rose-700">{hotspot.pm25}</span>
+                  <span className="text-2xl font-black text-rose-700">
+                    {hasBaselineAqi ? hotspot.pm25 : 'N/A'}
+                  </span>
                   <span className="text-[11px] text-slate-600"> µg/m³</span>
                   <span className="text-[11px] font-semibold text-rose-800 block">
-                    {(hotspot.pm25 / 15).toFixed(1)}x {t('dash.whoLimit')}
+                    {hasBaselineAqi
+                      ? `${(hotspot.pm25 / 15).toFixed(1)}x ${t('dash.whoLimit')}`
+                      : 'No direct reading'}
                   </span>
                 </dd>
               </div>
@@ -131,7 +150,9 @@ export default function SmogShieldDashboard({
                   {t('dash.pm10')}
                 </dt>
                 <dd className="mt-1">
-                  <span className="text-2xl font-black text-amber-700">{hotspot.pm10}</span>
+                  <span className="text-2xl font-black text-amber-700">
+                    {hasBaselineAqi ? hotspot.pm10 : 'N/A'}
+                  </span>
                   <span className="text-[11px] text-slate-600"> µg/m³</span>
                   <span className="text-[11px] font-semibold text-amber-800 block">
                     {t('dash.dustTrap')}
@@ -144,7 +165,9 @@ export default function SmogShieldDashboard({
                   {t('dash.no2')}
                 </dt>
                 <dd className="mt-1">
-                  <span className="text-2xl font-black text-cyan-800">{hotspot.no2}</span>
+                  <span className="text-2xl font-black text-cyan-800">
+                    {hasBaselineAqi ? hotspot.no2 : 'N/A'}
+                  </span>
                   <span className="text-[11px] text-slate-600"> ppb</span>
                   <span className="text-[11px] font-semibold text-slate-700 block">
                     {t('dash.combustionGas')}

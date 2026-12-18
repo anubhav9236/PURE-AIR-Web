@@ -30,6 +30,7 @@ describe('IndiaLocationExplorer & IndiaStationMap', () => {
             {
               id: 'nom-1',
               name: 'Kalyanpur, Kanpur',
+              nameHi: 'कल्याणपुर',
               state: 'Uttar Pradesh',
               district: 'Kanpur Nagar',
               lat: 26.5037,
@@ -137,5 +138,48 @@ describe('IndiaLocationExplorer & IndiaStationMap', () => {
 
     await user.click(screen.getByRole('button', { name: /zoom in map/i }));
     expect(screen.getByRole('button', { name: /reset map zoom/i })).toHaveTextContent('1.7x');
+  });
+
+  it('supports successful geolocation reverse-lookup and All-States reset', async () => {
+    const onSelectHotspot = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ok: true,
+          location: {
+            id: 'rev-1',
+            name: 'Tirwa',
+            nameHi: 'तिर्वा',
+            state: 'Uttar Pradesh',
+            district: 'Kannauj',
+            lat: 26.9688,
+            lon: 79.7916,
+            source: 'OpenStreetMap Nominatim Reverse'
+          }
+        })
+      })
+    );
+    vi.stubGlobal('navigator', {
+      geolocation: {
+        getCurrentPosition: (success) =>
+          success({ coords: { latitude: 26.9688, longitude: 79.7916 } })
+      }
+    });
+
+    const user = userEvent.setup();
+    render(
+      <LanguageProvider>
+        <IndiaLocationExplorer hotspot={HOTSPOT} onSelectHotspot={onSelectHotspot} />
+      </LanguageProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /use my location/i }));
+    await waitFor(() => {
+      expect(onSelectHotspot).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Tirwa', district: 'Kannauj' })
+      );
+    });
   });
 });

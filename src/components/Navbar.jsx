@@ -278,7 +278,7 @@ export default function Navbar({
                 aria-haspopup="listbox"
                 aria-expanded={isCityDropdownOpen}
                 aria-controls={`${searchId}-listbox`}
-                aria-label={`${selectedHotspot.name} AQI ${selectedHotspot.aqi} • ${selectedHotspot.state || 'India'}. ${t('nav.selectCity')}. ${t('nav.currentlySelected')}: ${selectedHotspot.name}, AQI ${selectedHotspot.aqi}`}
+                aria-label={`${selectedHotspot.name} ${selectedHotspot.aqi !== null ? `AQI ${selectedHotspot.aqi}` : 'Dynamic location'} • ${selectedHotspot.state || 'India'}. ${t('nav.selectCity')}. ${t('nav.currentlySelected')}: ${selectedHotspot.name}${selectedHotspot.aqi !== null ? `, AQI ${selectedHotspot.aqi}` : ''}`}
                 className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 border border-slate-200 hover:border-teal-400 transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer text-left"
               >
                 <MapPin className="w-4 h-4 text-teal-600 shrink-0" aria-hidden="true" />
@@ -287,7 +287,10 @@ export default function Navbar({
                     {selectedHotspot.name}
                   </span>{' '}
                   <span className="text-[11px] text-teal-800 font-semibold block">
-                    AQI {selectedHotspot.aqi} • {selectedHotspot.state || 'India'}
+                    {selectedHotspot.aqi !== null
+                      ? `AQI ${selectedHotspot.aqi}`
+                      : 'No local baseline'}{' '}
+                    • {selectedHotspot.state || 'India'}
                   </span>
                 </div>
               </button>
@@ -444,7 +447,10 @@ export default function Navbar({
                             }}
                             className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-slate-800 hover:bg-teal-50 hover:text-teal-900 transition"
                           >
-                            <span className="font-bold block truncate">{loc.name}</span>
+                            <span className="font-bold block truncate">
+                              {loc.name}
+                              {loc.nameHi ? ` (${loc.nameHi})` : ''}
+                            </span>
                             <span className="text-[11px] text-slate-600 block truncate">
                               {[loc.district, loc.state].filter(Boolean).join(', ')} • {loc.source}
                             </span>

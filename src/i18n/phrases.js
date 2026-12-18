@@ -209,7 +209,25 @@ export const PHRASES = {
   'Fog & Visibility': 'कोहरा और दृश्यता',
   'Cold & Inversion Stress': 'ठंड और इनवर्जन दबाव',
   'Humidity & Smog Trapping': 'आर्द्रता और स्मॉग जमाव',
-  Unavailable: 'अनुपलब्ध'
+  Unavailable: 'अनुपलब्ध',
+  Satisfactory: 'संतोषजनक',
+  Poor: 'खराब',
+  'Very Poor': 'बहुत खराब',
+  Severe: 'गंभीर',
+  'Data Unavailable': 'डेटा अनुपलब्ध',
+  'Verified AQI data currently unavailable.': 'सत्यापित AQI डेटा वर्तमान में उपलब्ध नहीं है।',
+  'Minimal impact. Air quality is satisfactory for normal outdoor activity.':
+    'न्यूनतम प्रभाव। सामान्य बाहरी गतिविधियों के लिए वायु गुणवत्ता संतोषजनक है।',
+  'May cause minor breathing discomfort to sensitive people.':
+    'संवेदनशील लोगों को हल्की सांस की तकलीफ़ हो सकती है।',
+  'May cause breathing discomfort to people with lung disease, asthma, heart disease, children, and older adults.':
+    'फेफड़ों की बीमारी, अस्थमा, हृदय रोग वाले लोगों, बच्चों और बुजुर्गों को सांस लेने में तकलीफ़ हो सकती है।',
+  'May cause breathing discomfort to most people on prolonged exposure, and discomfort to people with heart disease.':
+    'लंबे समय तक संपर्क में रहने पर अधिकांश लोगों को सांस लेने में कठिनाई हो सकती है।',
+  'May cause respiratory illness on prolonged exposure. Limit heavy outdoor exertion.':
+    'लंबे समय तक संपर्क से श्वसन रोग हो सकते हैं। भारी बाहरी मेहनत सीमित करें।',
+  'Affects healthy people and seriously impacts those with existing diseases. Avoid outdoor physical activity.':
+    'स्वस्थ लोगों को भी प्रभावित करता है और रोगियों पर गंभीर असर डालता है। बाहर शारीरिक गतिविधि से बचें।'
 };
 
 /**

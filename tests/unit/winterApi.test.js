@@ -63,7 +63,13 @@ describe('Winter API & AWS status handler', () => {
           return {
             ok: true,
             json: async () => ({
-              current: { pm2_5: 120, pm10: 190, nitrogen_dioxide: 40, time: '2026-12-18T12:00' },
+              current: {
+                pm2_5: 120,
+                pm10: 190,
+                nitrogen_dioxide: 40,
+                us_aqi: 184,
+                time: '2026-12-18T12:00'
+              },
               hourly: {
                 time: ['2026-12-18T12:00', '2026-12-18T13:00', '2026-12-18T14:00'],
                 pm2_5: [120, 95, 85],
@@ -103,8 +109,59 @@ describe('Winter API & AWS status handler', () => {
     const body = JSON.parse(res.out.body);
     expect(body.source).toBe('live');
     expect(body.pm25).toBe(120);
+    expect(body.aqiStandard).toBe('Indian CPCB NAQI');
+    expect(body.aqi).toBe(300);
+    expect(body.usAqi).toBe(184);
+    expect(body.reliability).toBe('SATELLITE/MODEL ESTIMATE');
+    expect(body.directStationAvailable).toBe(false);
+    expect(Array.isArray(body.providerReadings)).toBe(true);
+    expect(body.providerReadings.some((r) => r.aqiStandard === 'Indian CPCB NAQI')).toBe(true);
+    expect(body.providerReadings.some((r) => r.aqiStandard === 'US EPA AQI')).toBe(true);
     expect(body.visibilityMeters).toBe(600);
     expect(body.stations.length).toBeGreaterThan(0);
+  });
+
+  it('honestly marks dynamic locations without CAAQMS stations (e.g. Kannauj) as model estimates with nearest station distance', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url) => {
+        if (String(url).includes('air-quality-api.open-meteo.com')) {
+          return {
+            ok: true,
+            json: async () => ({
+              current: { pm2_5: 55, pm10: 95, us_aqi: 149, time: '2026-12-18T12:00' },
+              hourly: { time: ['2026-12-18T12:00'], pm2_5: [55], pm10: [95], us_aqi: [149] }
+            })
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            current: {
+              temperature_2m: 14,
+              relative_humidity_2m: 78,
+              weather_code: 45,
+              time: '2026-12-18T12:00'
+            },
+            hourly: { time: ['2026-12-18T12:00'], visibility: [1200] }
+          })
+        };
+      })
+    );
+
+    const res = createMockRes();
+    await handleWinterApi(
+      { url: '/api/winter?cityId=up-kannauj&name=Kannauj&lat=27.0552&lon=79.9181', method: 'GET' },
+      res,
+      { ip: '127.0.0.16' }
+    );
+    expect(res.out.status).toBe(200);
+    const body = JSON.parse(res.out.body);
+    expect(body.reliability).toBe('SATELLITE/MODEL ESTIMATE');
+    expect(body.directStationAvailable).toBe(false);
+    expect(body.nearestStationName).toContain('Kanpur');
+    expect(body.nearestStationDistanceKm).toBeGreaterThan(50);
+    expect(body.stationCoverageNote).toMatch(/no active cpcb|nearest known cpcb/i);
   });
 
   it('handles preferences, alerts, and reports cleanly in local mode', async () => {

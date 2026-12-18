@@ -39,15 +39,20 @@ function t(lang, en, hi) {
  * @returns {Object}
  */
 export function generateLocalFallbackRoutine(profile, aqi, lang = 'en') {
-  const isSevere = aqi.aqi > 250;
+  const refPm25 = aqi?.pm25 ?? aqi?.nearestReferencePm25 ?? 0;
+  const isSevere = (aqi?.aqi ?? 0) > 250 || refPm25 > 120;
   const vulnerable = profile.vulnerabilities?.join(' & ') || t(lang, 'your family', 'आपका परिवार');
-  const city = aqi.name || t(lang, 'your city', 'आपका शहर');
-  const cigEquiv = Math.max(1, Math.round(((aqi.pm25 || 0) / 22) * 1.6));
+  const city = aqi?.name || t(lang, 'your city', 'आपका शहर');
+  const cigEquiv = Math.max(1, Math.round((refPm25 / 22) * 1.6));
+  const aqiBadgeEn =
+    aqi?.aqi !== null && aqi?.aqi !== undefined ? `AQI ${aqi.aqi}` : 'Local Baseline Unavailable';
+  const aqiBadgeHi =
+    aqi?.aqi !== null && aqi?.aqi !== undefined ? `AQI ${aqi.aqi}` : 'स्थानीय AQI उपलब्ध नहीं';
 
   const summaryTitle = t(
     lang,
-    `Winter Inversion Armor Routine for ${city} (AQI ${aqi.aqi})`,
-    `${city} के लिए सर्दी के धुंध-धुंध विरोधी दिनचर्या (AQI ${aqi.aqi})`
+    `Winter Inversion Armor Routine for ${city} (${aqiBadgeEn})`,
+    `${city} के लिए सर्दी की धुंध-रोधी दिनचर्या (${aqiBadgeHi})`
   );
 
   const threatAnalysis = t(
@@ -298,7 +303,12 @@ export function generateLocalFallbackChat(query, hotspot, lang = 'en') {
   const qLower = q.toLowerCase();
   const isHindi = lang === 'hi' || containsHindi(q);
   const city = hotspot?.name || t(isHindi ? 'hi' : 'en', 'your city', 'आपका शहर');
-  const aqi = hotspot?.aqi ?? '300+';
+  const aqi =
+    hotspot?.aqi !== null && hotspot?.aqi !== undefined
+      ? hotspot.aqi
+      : isHindi
+        ? 'उपलब्ध नहीं'
+        : 'unavailable';
 
   if (
     qLower.includes('dog') ||

@@ -9,9 +9,9 @@
  */
 
 import { ALL_INDIAN_CITIES } from '../src/services/telemetry/cityCatalogue.js';
-import { INDIA_STATES_AND_UTS } from '../src/services/indiaLocations.js';
-import { calculateAQIFromPM25 } from '../src/services/telemetry/aqi.js';
-import { haversineKm } from '../src/services/winter/stationComparison.js';
+import { findNearestCpcbHub, INDIA_STATES_AND_UTS } from '../src/services/indiaLocations.js';
+import { calculateCpcbAqi } from '../src/services/telemetry/cpcbAqi.js';
+import { evaluateStationFreshness, haversineKm } from '../src/services/winter/stationComparison.js';
 import { geocodeIndiaLocation, reverseGeocodeCoords } from './locationApi.js';
 import {
   archiveReportToAws,
@@ -154,6 +154,80 @@ function pickNearbyCities(lat, lon, cityId) {
 }
 
 /**
+ * Fetch optional official CPCB/SPCB CAAQMS station readings from data.gov.in
+ * when `DATA_GOV_IN_API_KEY` is configured on the server.
+ */
+async function fetchCpcbStations(lat, lon) {
+  const key = (process.env.DATA_GOV_IN_API_KEY || '').trim();
+  if (!key) return [];
+  const url = `https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69?api-key=${encodeURIComponent(key)}&format=json&limit=100`;
+  const data = await fetchJsonWithTimeout(url);
+  const records = Array.isArray(data?.records) ? data.records : [];
+  if (records.length === 0) return [];
+
+  /** @type {Map<string, any>} */
+  const byStation = new Map();
+  for (const rec of records) {
+    const sLat = Number(rec.latitude);
+    const sLon = Number(rec.longitude);
+    if (!Number.isFinite(sLat) || !Number.isFinite(sLon)) continue;
+    const dist = haversineKm(lat, lon, sLat, sLon);
+    if (dist > 150) continue;
+    const stName = String(rec.station || rec.city || 'CPCB Station');
+    if (!byStation.has(stName)) {
+      byStation.set(stName, {
+        id: `cpcb-${stName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        name: stName,
+        city: rec.city || '',
+        state: rec.state || '',
+        lat: sLat,
+        lon: sLon,
+        distanceKm: dist,
+        lastReportedAt: rec.last_update ? new Date(rec.last_update).toISOString() : null,
+        provider: 'Official CPCB CAAQMS (data.gov.in)',
+        pollutants: {}
+      });
+    }
+    const entry = byStation.get(stName);
+    const pid = String(rec.pollutant_id || '').toUpperCase();
+    const avg = Number(rec.avg_value ?? rec.pollutant_avg);
+    if (Number.isFinite(avg) && avg >= 0) {
+      if (pid === 'PM2.5') entry.pollutants.pm25 = avg;
+      else if (pid === 'PM10') entry.pollutants.pm10 = avg;
+      else if (pid === 'NO2') entry.pollutants.no2 = avg;
+      else if (pid === 'SO2') entry.pollutants.so2 = avg;
+      else if (pid === 'CO') entry.pollutants.coMgM3 = avg;
+      else if (pid === 'OZONE') entry.pollutants.o3 = avg;
+    }
+  }
+
+  return [...byStation.values()]
+    .map((st) => {
+      const cpcb = calculateCpcbAqi(st.pollutants);
+      return {
+        id: st.id,
+        name: st.name,
+        lat: st.lat,
+        lon: st.lon,
+        distanceKm: st.distanceKm,
+        pm25: st.pollutants.pm25 ?? null,
+        pm10: st.pollutants.pm10 ?? null,
+        no2: st.pollutants.no2 ?? null,
+        o3: st.pollutants.o3 ?? null,
+        so2: st.pollutants.so2 ?? null,
+        co: st.pollutants.coMgM3 !== undefined ? st.pollutants.coMgM3 * 1000 : null,
+        aqi: cpcb.aqi,
+        aqiStandard: 'Indian CPCB NAQI',
+        mainPollutant: cpcb.mainPollutant,
+        lastReportedAt: st.lastReportedAt,
+        provider: st.provider
+      };
+    })
+    .toSorted((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999))
+    .slice(0, 6);
+}
+
+/**
  * Fetch optional physical ground stations from OpenAQ v3 if OPENAQ_API_KEY is configured.
  * Searches 25 km first, then expands up to 100 km when no local station exists.
  */
@@ -165,17 +239,33 @@ async function fetchOpenAqStations(lat, lon) {
     const data = await fetchJsonWithTimeout(url, { 'X-API-Key': key });
     const results = Array.isArray(data?.results) ? data.results : [];
     if (results.length > 0) {
-      return results.map((loc) => ({
-        id: `openaq-${loc.id}`,
-        name: loc.name || loc.locality || `OpenAQ #${loc.id}`,
-        lat: loc.coordinates?.latitude,
-        lon: loc.coordinates?.longitude,
-        distanceKm: Number.isFinite(loc.distance) ? Number((loc.distance / 1000).toFixed(1)) : null,
-        pm25: loc.sensors?.find((s) => s.parameter?.name === 'pm25')?.latest?.value ?? null,
-        pm10: loc.sensors?.find((s) => s.parameter?.name === 'pm10')?.latest?.value ?? null,
-        lastReportedAt: loc.datetimeLast?.utc || null,
-        provider: 'OpenAQ v3 Physical Station'
-      }));
+      return results.map((loc) => {
+        const pm25 = loc.sensors?.find((s) => s.parameter?.name === 'pm25')?.latest?.value ?? null;
+        const pm10 = loc.sensors?.find((s) => s.parameter?.name === 'pm10')?.latest?.value ?? null;
+        const no2 = loc.sensors?.find((s) => s.parameter?.name === 'no2')?.latest?.value ?? null;
+        const o3 = loc.sensors?.find((s) => s.parameter?.name === 'o3')?.latest?.value ?? null;
+        const so2 = loc.sensors?.find((s) => s.parameter?.name === 'so2')?.latest?.value ?? null;
+        const cpcb = calculateCpcbAqi({ pm25, pm10, no2, o3, so2 });
+        return {
+          id: `openaq-${loc.id}`,
+          name: loc.name || loc.locality || `OpenAQ #${loc.id}`,
+          lat: loc.coordinates?.latitude,
+          lon: loc.coordinates?.longitude,
+          distanceKm: Number.isFinite(loc.distance)
+            ? Number((loc.distance / 1000).toFixed(1))
+            : null,
+          pm25,
+          pm10,
+          no2,
+          o3,
+          so2,
+          aqi: cpcb.aqi,
+          aqiStandard: 'Indian CPCB NAQI',
+          mainPollutant: cpcb.mainPollutant,
+          lastReportedAt: loc.datetimeLast?.utc || null,
+          provider: 'OpenAQ v3 Physical Station'
+        };
+      });
     }
   }
   return [];
@@ -215,57 +305,82 @@ export async function fetchLiveCityBundle({ cityId, name, lat, lon }) {
       ? `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${batchLats}&longitude=${batchLons}&current=pm10,pm2_5,us_aqi&timezone=auto`
       : null;
 
-  const [aqData, weatherData, multiData, openAqStations] = await Promise.all([
+  const [aqData, weatherData, multiData, cpcbStations, openAqStations] = await Promise.all([
     fetchJsonWithTimeout(aqUrl),
     fetchJsonWithTimeout(weatherUrl),
     multiStationUrl ? fetchJsonWithTimeout(multiStationUrl) : Promise.resolve(null),
+    fetchCpcbStations(lat, lon),
     fetchOpenAqStations(lat, lon)
   ]);
 
   const fetchedAt = new Date().toISOString();
+  const physicalStations = [...cpcbStations, ...openAqStations];
+  const nearestHub = findNearestCpcbHub(lat, lon);
 
-  if (!aqData?.current && !weatherData?.current) {
+  if (!aqData?.current && !weatherData?.current && physicalStations.length === 0) {
     return {
       cityId,
       cityName: name,
       source: 'unavailable',
-      provider: 'Open-Meteo',
+      provider: 'Unavailable',
+      reliability: 'DATA UNAVAILABLE',
+      aqiStandard: 'Indian CPCB NAQI',
+      mainPollutant: null,
       aqi: null,
+      usAqi: null,
       pm25: null,
       pm10: null,
       no2: null,
+      o3: null,
+      so2: null,
+      co: null,
       temp: null,
       humidity: null,
       visibilityMeters: null,
       weatherCode: null,
       observedAt: null,
       fetchedAt,
+      directStationAvailable: false,
+      nearestStationName: nearestHub.name,
+      nearestStationDistanceKm: nearestHub.distanceKm,
+      stationCoverageNote: `Verified AQI data currently unavailable. Nearest known CPCB/SPCB network hub is ${nearestHub.name} (${nearestHub.distanceKm} km away).`,
+      providerReadings: [],
       hourly: [],
-      stations: openAqStations,
-      error: 'Live air quality and weather services are currently unreachable.'
+      stations: [],
+      error: 'Verified AQI data currently unavailable.'
     };
   }
 
   const curAq = aqData?.current || {};
   const curWx = weatherData?.current || {};
-  const pm25 = Number.isFinite(Number(curAq.pm2_5)) ? Number(Number(curAq.pm2_5).toFixed(1)) : null;
-  const pm10 = Number.isFinite(Number(curAq.pm10)) ? Number(Number(curAq.pm10).toFixed(1)) : null;
-  const no2 = Number.isFinite(Number(curAq.nitrogen_dioxide))
+  const modelPm25 = Number.isFinite(Number(curAq.pm2_5))
+    ? Number(Number(curAq.pm2_5).toFixed(1))
+    : null;
+  const modelPm10 = Number.isFinite(Number(curAq.pm10))
+    ? Number(Number(curAq.pm10).toFixed(1))
+    : null;
+  const modelNo2 = Number.isFinite(Number(curAq.nitrogen_dioxide))
     ? Number(Number(curAq.nitrogen_dioxide).toFixed(1))
     : null;
-  const o3 = Number.isFinite(Number(curAq.ozone)) ? Number(Number(curAq.ozone).toFixed(1)) : null;
-  const so2 = Number.isFinite(Number(curAq.sulphur_dioxide))
+  const modelO3 = Number.isFinite(Number(curAq.ozone))
+    ? Number(Number(curAq.ozone).toFixed(1))
+    : null;
+  const modelSo2 = Number.isFinite(Number(curAq.sulphur_dioxide))
     ? Number(Number(curAq.sulphur_dioxide).toFixed(1))
     : null;
-  const co = Number.isFinite(Number(curAq.carbon_monoxide))
+  const modelCo = Number.isFinite(Number(curAq.carbon_monoxide))
     ? Number(Number(curAq.carbon_monoxide).toFixed(1))
     : null;
-  const aqi =
-    pm25 !== null
-      ? calculateAQIFromPM25(pm25)
-      : Number.isFinite(Number(curAq.us_aqi))
-        ? Math.round(Number(curAq.us_aqi))
-        : null;
+  const usAqi = Number.isFinite(Number(curAq.us_aqi)) ? Math.round(Number(curAq.us_aqi)) : null;
+
+  const modelCpcb = calculateCpcbAqi({
+    pm25: modelPm25,
+    pm10: modelPm10,
+    no2: modelNo2,
+    o3: modelO3,
+    so2: modelSo2,
+    coUgM3: modelCo
+  });
 
   const temp = Number.isFinite(Number(curWx.temperature_2m))
     ? Number(Number(curWx.temperature_2m).toFixed(1))
@@ -289,7 +404,6 @@ export async function fetchLiveCityBundle({ cityId, name, lat, lon }) {
   const aqTimes = Array.isArray(aqData?.hourly?.time) ? aqData.hourly.time : [];
   const aqPm25 = Array.isArray(aqData?.hourly?.pm2_5) ? aqData.hourly.pm2_5 : [];
   const aqPm10 = Array.isArray(aqData?.hourly?.pm10) ? aqData.hourly.pm10 : [];
-  const aqUs = Array.isArray(aqData?.hourly?.us_aqi) ? aqData.hourly.us_aqi : [];
   const wxTemps = Array.isArray(weatherData?.hourly?.temperature_2m)
     ? weatherData.hourly.temperature_2m
     : [];
@@ -303,10 +417,11 @@ export async function fetchLiveCityBundle({ cityId, name, lat, lon }) {
       : null;
     const hAqi =
       hPm25 !== null
-        ? calculateAQIFromPM25(hPm25)
-        : Number.isFinite(Number(aqUs[idx]))
-          ? Math.round(Number(aqUs[idx]))
-          : null;
+        ? calculateCpcbAqi({
+            pm25: hPm25,
+            pm10: Number.isFinite(Number(aqPm10[idx])) ? Number(aqPm10[idx]) : null
+          }).aqi
+        : null;
     const hVis = Number.isFinite(Number(wxVis[idx]))
       ? Number((Number(wxVis[idx]) / 1000).toFixed(2))
       : null;
@@ -324,11 +439,11 @@ export async function fetchLiveCityBundle({ cityId, name, lat, lon }) {
     };
   });
 
-  // Build station comparison list: OpenAQ physical stations first, then Open-Meteo regional grid.
-  const stations = [...openAqStations];
+  // Build station comparison list: Official CPCB first, then OpenAQ physical stations, then Open-Meteo regional model grid.
+  const stations = [...physicalStations];
   const multiList = Array.isArray(multiData) ? multiData : multiData ? [multiData] : [];
   const regionalTargets = [
-    { id: cityId, name: `${name} (Local Grid)`, lat, lon, distanceKm: 0 },
+    { id: cityId, name: `${name} (CAMS Model Grid)`, lat, lon, distanceKm: 0 },
     ...nearby
   ];
 
@@ -337,6 +452,8 @@ export async function fetchLiveCityBundle({ cityId, name, lat, lon }) {
     const c = entry?.current;
     if (!c) continue;
     const sPm25 = Number.isFinite(Number(c.pm2_5)) ? Number(Number(c.pm2_5).toFixed(1)) : null;
+    const sPm10 = Number.isFinite(Number(c.pm10)) ? Number(Number(c.pm10).toFixed(1)) : null;
+    const sCpcb = calculateCpcbAqi({ pm25: sPm25, pm10: sPm10 });
     stations.push({
       id: `om-${target.id}`,
       name: target.name,
@@ -344,34 +461,196 @@ export async function fetchLiveCityBundle({ cityId, name, lat, lon }) {
       lon: target.lon,
       distanceKm: target.distanceKm,
       pm25: sPm25,
-      pm10: Number.isFinite(Number(c.pm10)) ? Number(Number(c.pm10).toFixed(1)) : null,
-      aqi: sPm25 !== null ? calculateAQIFromPM25(sPm25) : null,
+      pm10: sPm10,
+      aqi: sCpcb.aqi,
+      aqiStandard: 'Indian CPCB NAQI',
       lastReportedAt: c.time ? new Date(c.time).toISOString() : fetchedAt,
-      provider: 'Open-Meteo CAMS Regional Grid'
+      provider: 'Open-Meteo CAMS Model Grid (Estimate)'
     });
   }
 
-  const nearestPhysical = openAqStations[0] || null;
-  const nearestPoint = stations[0] || null;
-  const nearestStationName = nearestPhysical?.name || nearestPoint?.name || `${name} Regional Grid`;
-  const nearestStationDistanceKm = nearestPhysical?.distanceKm ?? nearestPoint?.distanceKm ?? 0;
-  const stationCoverageNote = nearestPhysical
-    ? `Physical ground station (${nearestPhysical.name}) located ${nearestPhysical.distanceKm ?? '?'} km away.`
-    : 'No unauthenticated physical CPCB/OpenAQ ground station feed configured; showing live Open-Meteo CAMS regional atmospheric grid for exact coordinates plus surrounding monitoring hubs.';
+  // Evaluate primary reading hierarchy (Official CPCB > OpenAQ > Satellite/Model Estimate)
+  const freshCpcb = cpcbStations.find(
+    (s) => s.aqi !== null && evaluateStationFreshness(s.lastReportedAt).freshness === 'fresh'
+  );
+  const freshOpenAq = openAqStations.find(
+    (s) => s.aqi !== null && evaluateStationFreshness(s.lastReportedAt).freshness === 'fresh'
+  );
+  const anyPhysical = cpcbStations[0] || openAqStations[0] || null;
 
-  const observedAt = curAq.time
+  /** @type {import('../src/types').ProviderReading[]} */
+  const providerReadings = [];
+
+  if (cpcbStations[0]) {
+    const st = cpcbStations[0];
+    const stFresh = evaluateStationFreshness(st.lastReportedAt).freshness;
+    providerReadings.push({
+      provider: st.provider,
+      networkTier: 'official-cpcb',
+      reliability:
+        stFresh !== 'fresh'
+          ? 'STALE DATA'
+          : (st.distanceKm ?? 999) <= 25
+            ? 'VERIFIED STATION DATA'
+            : 'NEARBY STATION DATA',
+      aqi: st.aqi,
+      aqiStandard: 'Indian CPCB NAQI',
+      mainPollutant: st.mainPollutant || null,
+      pm25: st.pm25,
+      pm10: st.pm10,
+      stationName: st.name,
+      distanceKm: st.distanceKm,
+      observedAt: st.lastReportedAt,
+      isEstimate: false,
+      methodologyNote:
+        'Official CPCB/SPCB CAAQMS station reading calculated with Indian CPCB NAQI breakpoints.'
+    });
+  }
+
+  if (openAqStations[0]) {
+    const st = openAqStations[0];
+    const stFresh = evaluateStationFreshness(st.lastReportedAt).freshness;
+    providerReadings.push({
+      provider: st.provider,
+      networkTier: 'openaq-station',
+      reliability:
+        stFresh !== 'fresh'
+          ? 'STALE DATA'
+          : (st.distanceKm ?? 999) <= 25
+            ? 'THIRD-PARTY STATION DATA'
+            : 'NEARBY STATION DATA',
+      aqi: st.aqi,
+      aqiStandard: 'Indian CPCB NAQI',
+      mainPollutant: st.mainPollutant || null,
+      pm25: st.pm25,
+      pm10: st.pm10,
+      stationName: st.name,
+      distanceKm: st.distanceKm,
+      observedAt: st.lastReportedAt,
+      isEstimate: false,
+      methodologyNote:
+        'Verified OpenAQ physical station concentration converted to Indian CPCB NAQI.'
+    });
+  }
+
+  if (modelCpcb.aqi !== null) {
+    providerReadings.push({
+      provider: 'Open-Meteo CAMS Atmospheric Model (CPCB NAQI)',
+      networkTier: 'satellite-model',
+      reliability: 'SATELLITE/MODEL ESTIMATE',
+      aqi: modelCpcb.aqi,
+      aqiStandard: 'Indian CPCB NAQI',
+      mainPollutant: modelCpcb.mainPollutant,
+      pm25: modelPm25,
+      pm10: modelPm10,
+      stationName: `${name} Grid Cell (${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E)`,
+      distanceKm: 0,
+      observedAt: curAq.time ? new Date(curAq.time).toISOString() : fetchedAt,
+      isEstimate: true,
+      methodologyNote:
+        'CAMS satellite-assimilated 11 km atmospheric model concentrations converted to Indian CPCB NAQI. Not a physical ground station.'
+    });
+  }
+
+  if (usAqi !== null) {
+    providerReadings.push({
+      provider: 'Open-Meteo CAMS Atmospheric Model (Raw US EPA Scale)',
+      networkTier: 'satellite-model',
+      reliability: 'SATELLITE/MODEL ESTIMATE',
+      aqi: usAqi,
+      aqiStandard: 'US EPA AQI',
+      mainPollutant: 'PM2.5 / O3 (US NowCast)',
+      pm25: modelPm25,
+      pm10: modelPm10,
+      stationName: `${name} Grid Cell (${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E)`,
+      distanceKm: 0,
+      observedAt: curAq.time ? new Date(curAq.time).toISOString() : fetchedAt,
+      isEstimate: true,
+      methodologyNote:
+        'Separate US EPA AQI scale (0-500). Uses stricter PM2.5 breakpoints than Indian CPCB NAQI; do not apply CPCB category labels to this number.'
+    });
+  }
+
+  const primaryPhysical = freshCpcb || freshOpenAq || null;
+  const directStationAvailable = Boolean(
+    primaryPhysical && (primaryPhysical.distanceKm ?? 999) <= 25
+  );
+
+  /** @type {import('../src/types').ReliabilityStatus} */
+  let reliability = 'DATA UNAVAILABLE';
+  let primaryProvider = 'Unavailable';
+  let aqi = null;
+  let mainPollutant = null;
+  let pm25 = modelPm25;
+  let pm10 = modelPm10;
+  let no2 = modelNo2;
+  let o3 = modelO3;
+  let so2 = modelSo2;
+  let co = modelCo;
+  let observedAt = curAq.time
     ? new Date(curAq.time).toISOString()
     : curWx.time
       ? new Date(curWx.time).toISOString()
       : fetchedAt;
 
+  if (freshCpcb) {
+    reliability =
+      (freshCpcb.distanceKm ?? 999) <= 25 ? 'VERIFIED STATION DATA' : 'NEARBY STATION DATA';
+    primaryProvider = freshCpcb.provider;
+    aqi = freshCpcb.aqi;
+    mainPollutant = freshCpcb.mainPollutant;
+    pm25 = freshCpcb.pm25 ?? modelPm25;
+    pm10 = freshCpcb.pm10 ?? modelPm10;
+    no2 = freshCpcb.no2 ?? modelNo2;
+    o3 = freshCpcb.o3 ?? modelO3;
+    so2 = freshCpcb.so2 ?? modelSo2;
+    co = freshCpcb.co ?? modelCo;
+    observedAt = freshCpcb.lastReportedAt || observedAt;
+  } else if (freshOpenAq) {
+    reliability =
+      (freshOpenAq.distanceKm ?? 999) <= 25 ? 'THIRD-PARTY STATION DATA' : 'NEARBY STATION DATA';
+    primaryProvider = freshOpenAq.provider;
+    aqi = freshOpenAq.aqi;
+    mainPollutant = freshOpenAq.mainPollutant;
+    pm25 = freshOpenAq.pm25 ?? modelPm25;
+    pm10 = freshOpenAq.pm10 ?? modelPm10;
+    no2 = freshOpenAq.no2 ?? modelNo2;
+    o3 = freshOpenAq.o3 ?? modelO3;
+    so2 = freshOpenAq.so2 ?? modelSo2;
+    co = freshOpenAq.co ?? modelCo;
+    observedAt = freshOpenAq.lastReportedAt || observedAt;
+  } else if (modelCpcb.aqi !== null) {
+    reliability = 'SATELLITE/MODEL ESTIMATE';
+    primaryProvider = 'Open-Meteo CAMS Atmospheric Model (Indian CPCB NAQI)';
+    aqi = modelCpcb.aqi;
+    mainPollutant = modelCpcb.mainPollutant;
+  } else if (anyPhysical) {
+    reliability = 'STALE DATA';
+    primaryProvider = anyPhysical.provider;
+  }
+
+  const nearestStationName = anyPhysical ? anyPhysical.name : nearestHub.name;
+  const nearestStationDistanceKm = anyPhysical ? anyPhysical.distanceKm : nearestHub.distanceKm;
+
+  let stationCoverageNote = '';
+  if (directStationAvailable && primaryPhysical) {
+    stationCoverageNote = `Direct physical monitoring station: ${primaryPhysical.name} (${primaryPhysical.distanceKm ?? 0} km away).`;
+  } else if (primaryPhysical) {
+    stationCoverageNote = `No physical monitoring station inside ${name}. Nearest physical station is ${primaryPhysical.name} (${primaryPhysical.distanceKm ?? '?'} km away) — nearby station data, not a direct locality sensor.`;
+  } else {
+    stationCoverageNote = `No active CPCB/OpenAQ ground station detected inside ${name}. Nearest known CPCB/SPCB network hub is ${nearestHub.name} (~${nearestHub.distanceKm} km away). Pollutant values below are satellite/model grid estimates (CAMS), NOT a direct ground measurement.`;
+  }
+
   const payload = {
     cityId,
     cityName: name,
-    source: 'live',
-    provider:
-      openAqStations.length > 0 ? 'OpenAQ v3 + Open-Meteo CAMS' : 'Open-Meteo CAMS Air & Weather',
+    source: aqi !== null ? 'live' : 'unavailable',
+    provider: primaryProvider,
+    reliability,
+    aqiStandard: 'Indian CPCB NAQI',
+    mainPollutant,
     aqi,
+    usAqi,
     pm25,
     pm10,
     no2,
@@ -384,9 +663,11 @@ export async function fetchLiveCityBundle({ cityId, name, lat, lon }) {
     weatherCode,
     observedAt,
     fetchedAt,
+    directStationAvailable,
     nearestStationName,
     nearestStationDistanceKm,
     stationCoverageNote,
+    providerReadings,
     hourly,
     stations
   };

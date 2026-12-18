@@ -78,6 +78,7 @@ function normalizeNominatimItem(item) {
   return {
     id: `nom-${item.place_id}`,
     name,
+    nameHi: item?.namedetails?.['name:hi'] || undefined,
     displayName: item.display_name || `${name}, ${state}`,
     state,
     district,
@@ -106,6 +107,17 @@ function normalizeOpenMeteoItem(item) {
   };
 }
 
+function scoreMatch(item, qLower) {
+  const nameLower = String(item?.name || '').toLowerCase();
+  if (!qLower) return 0;
+  if (nameLower === qLower) return 4;
+  if (nameLower.startsWith(qLower)) return 3;
+  const firstToken = qLower.split(',')[0].trim();
+  if (firstToken && (nameLower === firstToken || nameLower.startsWith(firstToken))) return 2;
+  if (nameLower.includes(qLower)) return 1;
+  return 0;
+}
+
 function fallbackLocalDirectorySearch(query, stateFilter = '') {
   const q = query.toLowerCase();
   const sf = stateFilter.toLowerCase();
@@ -120,6 +132,7 @@ function fallbackLocalDirectorySearch(query, stateFilter = '') {
         matches.push({
           id: `dir-${stateObj.code}-${loc.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
           name: loc.name,
+          nameHi: loc.nameHi || undefined,
           displayName: `${loc.name}, ${loc.district}, ${stateObj.name}, India`,
           state: stateObj.name,
           district: loc.district,
@@ -161,6 +174,7 @@ function fallbackLocalDirectorySearch(query, stateFilter = '') {
       seen.add(key);
       return true;
     })
+    .toSorted((a, b) => scoreMatch(b, q) - scoreMatch(a, q))
     .slice(0, 8);
 }
 
@@ -171,6 +185,22 @@ function stripControlChars(value) {
     out += code < 32 || code === 127 ? ' ' : ch;
   }
   return out;
+}
+
+function mergeUniqueResults(primary, secondary, query = '') {
+  const out = [];
+  const seen = new Set();
+  for (const item of [...primary, ...secondary]) {
+    if (!item || !item.name) continue;
+    const key = `${item.name.toLowerCase()}:${String(item.state || '').toLowerCase()}:${Number(item.lat).toFixed(2)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  const qLower = String(query || '')
+    .trim()
+    .toLowerCase();
+  return out.toSorted((a, b) => scoreMatch(b, qLower) - scoreMatch(a, qLower)).slice(0, 10);
 }
 
 /**
@@ -192,17 +222,27 @@ export async function geocodeIndiaLocation({ query, state = '', district = '' })
     return cached.data;
   }
 
-  // 1. Try OpenStreetMap Nominatim (best coverage for towns, villages, localities like Kalyanpur)
+  const localHits = fallbackLocalDirectorySearch(cleanQ, state);
+
+  // 1. Try OpenStreetMap Nominatim (with namedetails=1 for Hindi & English names)
   const nomUrl =
     `/search?q=${encodeURIComponent(scopedQuery)}` +
-    `&countrycodes=in&format=jsonv2&addressdetails=1&limit=8`;
+    `&countrycodes=in&format=jsonv2&addressdetails=1&namedetails=1&limit=8`;
   const nomRaw = await queryNominatim(nomUrl);
   if (Array.isArray(nomRaw) && nomRaw.length > 0) {
-    const results = nomRaw
+    const nomResults = nomRaw
       .map((item) => normalizeNominatimItem(item))
       .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon));
-    if (results.length > 0) {
-      const payload = { ok: true, results, provider: 'OpenStreetMap Nominatim' };
+    const combined = mergeUniqueResults(localHits, nomResults, cleanQ);
+    if (combined.length > 0) {
+      const payload = {
+        ok: true,
+        results: combined,
+        provider:
+          localHits.length > 0
+            ? 'OpenStreetMap Nominatim + India Directory'
+            : 'OpenStreetMap Nominatim'
+      };
       geoCache.set(cacheKey, { expiresAt: now + GEO_CACHE_TTL_MS, data: payload });
       trimCache();
       return payload;
@@ -213,23 +253,29 @@ export async function geocodeIndiaLocation({ query, state = '', district = '' })
   const omUrl = `${OPEN_METEO_GEO_BASE}?name=${encodeURIComponent(cleanQ)}&count=8&language=en&format=json&countryCode=IN`;
   const omRaw = await fetchWithTimeout(omUrl);
   if (Array.isArray(omRaw?.results) && omRaw.results.length > 0) {
-    const results = omRaw.results
+    const omResults = omRaw.results
       .map((item) => normalizeOpenMeteoItem(item))
       .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon));
-    if (results.length > 0) {
-      const payload = { ok: true, results, provider: 'Open-Meteo Geocoding' };
+    const combined = mergeUniqueResults(localHits, omResults, cleanQ);
+    if (combined.length > 0) {
+      const payload = {
+        ok: true,
+        results: combined,
+        provider:
+          localHits.length > 0 ? 'Open-Meteo Geocoding + India Directory' : 'Open-Meteo Geocoding'
+      };
       geoCache.set(cacheKey, { expiresAt: now + GEO_CACHE_TTL_MS, data: payload });
       trimCache();
       return payload;
     }
   }
 
-  // 3. Local 28-State / 8-UT directory fallback when external geocoders are offline
-  const localHits = fallbackLocalDirectorySearch(cleanQ, state);
+  // 3. Local 28-State / 8-UT directory fallback (includes blocks/villages like Khudlapur)
+  const rankedLocal = mergeUniqueResults(localHits, [], cleanQ);
   return {
     ok: true,
-    results: localHits,
-    provider: localHits.length > 0 ? 'PureAir India Directory (offline fallback)' : 'none'
+    results: rankedLocal,
+    provider: rankedLocal.length > 0 ? 'PureAir India Directory' : 'none'
   };
 }
 

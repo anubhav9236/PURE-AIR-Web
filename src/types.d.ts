@@ -33,14 +33,14 @@ export interface CityRecord {
   lat: number;
   /** longitude in decimal degrees */
   lon: number;
-  /** AQI derived from {@link CityRecord.pm25} */
-  aqi: number;
+  /** AQI derived from {@link CityRecord.pm25}; null when no direct baseline exists */
+  aqi: number | null;
   /** fine particulate concentration in µg/m³ */
-  pm25: number;
+  pm25: number | null;
   /** coarse particulate concentration in µg/m³ */
-  pm10: number;
+  pm10: number | null;
   /** nitrogen dioxide in ppb */
-  no2: number;
+  no2: number | null;
   /** air temperature in °C */
   temp: number;
   /** relative humidity in percent */
@@ -61,6 +61,8 @@ export interface CityRecord {
   district?: string;
   /** optional locality/town/village name */
   locality?: string;
+  /** Hindi name when available */
+  nameHi?: string;
   /** true when resolved dynamically outside the 37-city catalogue */
   isDynamicLocation?: boolean;
   /** geocoding provider name */
@@ -69,6 +71,8 @@ export interface CityRecord {
   nearestReferenceCity?: string;
   /** distance to nearest catalogue city in km */
   nearestReferenceDistanceKm?: number;
+  /** nearest catalogue city's reference PM2.5 (for indoor simulator only, never shown as town AQI) */
+  nearestReferencePm25?: number;
 }
 
 /** A point on the modelled 24-hour pollution curve. */
@@ -237,13 +241,43 @@ export interface WinterHourlyPoint {
   visibilityKm: number | null;
 }
 
+/** Data reliability classification for AQI readings. */
+export type ReliabilityStatus =
+  | 'VERIFIED STATION DATA'
+  | 'THIRD-PARTY STATION DATA'
+  | 'SATELLITE/MODEL ESTIMATE'
+  | 'NEARBY STATION DATA'
+  | 'STALE DATA'
+  | 'DATA UNAVAILABLE';
+
+/** Independent reading from one data provider for transparent comparison. */
+export interface ProviderReading {
+  provider: string;
+  networkTier: 'official-cpcb' | 'openaq-station' | 'satellite-model';
+  reliability: ReliabilityStatus;
+  aqi: number | null;
+  aqiStandard: 'Indian CPCB NAQI' | 'US EPA AQI';
+  mainPollutant: string | null;
+  pm25: number | null;
+  pm10: number | null;
+  stationName: string;
+  distanceKm: number | null;
+  observedAt: string | null;
+  isEstimate: boolean;
+  methodologyNote: string;
+}
+
 /** Live monitoring response for a city. */
 export interface LiveTelemetrySnapshot {
   cityId: string;
   cityName: string;
   source: 'live' | 'unavailable';
   provider: string;
+  reliability: ReliabilityStatus;
+  aqiStandard: 'Indian CPCB NAQI' | 'US EPA AQI';
+  mainPollutant: string | null;
   aqi: number | null;
+  usAqi?: number | null;
   pm25: number | null;
   pm10: number | null;
   no2: number | null;
@@ -256,9 +290,11 @@ export interface LiveTelemetrySnapshot {
   weatherCode: number | null;
   observedAt: string | null;
   fetchedAt: string;
+  directStationAvailable: boolean;
   nearestStationName?: string | null;
   nearestStationDistanceKm?: number | null;
   stationCoverageNote?: string;
+  providerReadings?: ProviderReading[];
   hourly: WinterHourlyPoint[];
   stations: Array<Record<string, any>>;
   error?: string;

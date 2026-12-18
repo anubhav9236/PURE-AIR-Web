@@ -61,16 +61,17 @@ export default function ImpactLedger({ hotspot, onPledgeCompleted }) {
   const [outdoorHours, setOutdoorHours] = useState(1.5);
   const [pledges, setPledges] = useState(INITIAL_PLEDGES);
 
+  const baselinePm25 = hotspot?.pm25 ?? hotspot?.nearestReferencePm25 ?? 0;
   const berkeleyStats = useMemo(
     () =>
       calculateBerkeleyEarthCigarettes({
-        outdoorPM25: hotspot?.pm25 ?? 0,
+        outdoorPM25: baselinePm25,
         indoorPM25WithPureAir: 14,
         outdoorHoursSpent: outdoorHours,
         indoorHoursSpent: 24 - outdoorHours,
         respiratoryMultiplier: 1.3
       }),
-    [hotspot?.pm25, outdoorHours]
+    [baselinePm25, outdoorHours]
   );
 
   const sustainableStats = useMemo(

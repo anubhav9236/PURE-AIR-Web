@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { MapPin, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { useLanguage } from '../i18n/languageContext.js';
-import { getAQICategory } from '../services/telemetryService';
+import { getCpcbAqiCategory } from '../services/telemetryService';
 
 const LON_MIN = 68.0;
 const LON_MAX = 97.6;
@@ -63,10 +63,10 @@ function projectPoint(lat, lon) {
 function markerColor(aqi, safeToTrust) {
   if (!safeToTrust || aqi === null || aqi === undefined) return '#64748b';
   if (aqi <= 50) return '#10b981';
-  if (aqi <= 100) return '#f59e0b';
-  if (aqi <= 150) return '#f97316';
-  if (aqi <= 200) return '#ef4444';
-  if (aqi <= 300) return '#8b5cf6';
+  if (aqi <= 100) return '#84cc16';
+  if (aqi <= 200) return '#f59e0b';
+  if (aqi <= 300) return '#f97316';
+  if (aqi <= 400) return '#ef4444';
   return '#7f1d1d';
 }
 
@@ -109,7 +109,7 @@ export default function IndiaStationMap({ hotspot, stations, activeAqi, onSelect
   );
 
   const centerPos = projectPoint(hotspot.lat, hotspot.lon);
-  const activeBand = getAQICategory(activeAqi ?? hotspot.aqi, lang);
+  const activeBand = getCpcbAqiCategory(activeAqi ?? hotspot.aqi, lang);
 
   // Compute CSS transform origin around selected location when zoomed in
   const transformStyle =
@@ -275,16 +275,16 @@ export default function IndiaStationMap({ hotspot, stations, activeAqi, onSelect
 
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 block">
-              AQI Marker Legend
+              Indian CPCB NAQI Legend
             </span>
             <div className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-800">
               {[
                 { label: '0-50 Good', color: '#10b981' },
-                { label: '51-100 Moderate', color: '#f59e0b' },
-                { label: '101-150 Sensitive', color: '#f97316' },
-                { label: '151-200 Unhealthy', color: '#ef4444' },
-                { label: '201-300 Very Unhealthy', color: '#8b5cf6' },
-                { label: '301+ Hazardous', color: '#7f1d1d' },
+                { label: '51-100 Satisfactory', color: '#84cc16' },
+                { label: '101-200 Moderate', color: '#f59e0b' },
+                { label: '201-300 Poor', color: '#f97316' },
+                { label: '301-400 Very Poor', color: '#ef4444' },
+                { label: '401-500 Severe', color: '#7f1d1d' },
                 { label: 'Stale / Missing', color: '#64748b' }
               ].map((item) => (
                 <span key={item.label} className="flex items-center gap-1.5 font-medium">

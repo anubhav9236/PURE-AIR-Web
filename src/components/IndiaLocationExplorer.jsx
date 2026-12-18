@@ -339,6 +339,7 @@ export default function IndiaLocationExplorer({ hotspot, onSelectHotspot }) {
                 <div className="min-w-0">
                   <span className="text-xs font-bold text-slate-900 block truncate">
                     {item.name}
+                    {item.nameHi ? ` (${item.nameHi})` : ''}
                   </span>
                   <span className="text-[11px] text-slate-600 block truncate">
                     {[item.district, item.state].filter(Boolean).join(', ')} • {item.source}

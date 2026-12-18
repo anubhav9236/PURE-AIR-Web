@@ -6,7 +6,7 @@
  * missing, or numerically invalid.
  */
 
-import { calculateAQIFromPM25, getAQICategory } from '../telemetry/aqi.js';
+import { calculateCpcbAqi, getCpcbAqiCategory } from '../telemetry/cpcbAqi.js';
 import { translatePhrase } from '../../i18n/phrases.js';
 
 const EARTH_RADIUS_KM = 6371;
@@ -103,22 +103,31 @@ export function compareNearbyStations({ city, stations = [], nowMs = Date.now(),
         : null;
 
     const hasValidPm25 = pm25 !== null && pm25 >= 0 && pm25 <= 1500;
-    const aqi = hasValidPm25
-      ? calculateAQIFromPM25(pm25)
-      : Number.isFinite(Number(station.aqi)) && Number(station.aqi) >= 0
-        ? Math.round(Number(station.aqi))
-        : null;
+    const hasValidPm10 = pm10 !== null && pm10 >= 0 && pm10 <= 2000;
+    const cpcbCalc =
+      hasValidPm25 || hasValidPm10
+        ? calculateCpcbAqi({
+            pm25: hasValidPm25 ? pm25 : null,
+            pm10: hasValidPm10 ? pm10 : null
+          })
+        : { aqi: null };
+    const aqi =
+      cpcbCalc.aqi !== null
+        ? cpcbCalc.aqi
+        : Number.isFinite(Number(station.aqi)) && Number(station.aqi) >= 0
+          ? Math.round(Number(station.aqi))
+          : null;
 
     const { ageMinutes, freshness } = evaluateStationFreshness(station.lastReportedAt, nowMs);
 
     /** @type {'fresh' | 'stale' | 'missing' | 'unreliable'} */
     let status = freshness;
-    if (aqi === null || !hasValidPm25) {
+    if (aqi === null || (!hasValidPm25 && !hasValidPm10)) {
       status = freshness === 'missing' ? 'missing' : 'unreliable';
     }
 
     const safeToTrust = status === 'fresh' && aqi !== null;
-    const category = aqi !== null ? getAQICategory(aqi, lang) : null;
+    const category = aqi !== null ? getCpcbAqiCategory(aqi, lang) : null;
 
     return {
       id: String(station.id || `station-${idx + 1}`),

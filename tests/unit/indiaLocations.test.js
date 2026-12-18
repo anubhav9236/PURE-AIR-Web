@@ -64,6 +64,21 @@ describe('All-India States, UTs & Dynamic Records', () => {
     });
     expect(kannauj.name).toBe('Kannauj');
     expect(kannauj.lat).toBeCloseTo(27.0552, 3);
+    expect(kannauj.aqi).toBeNull();
+    expect(kannauj.pm25).toBeNull();
+    expect(kalyanpur.aqi).toBeNull();
+    expect(kalyanpur.nearestReferenceCity).toBeTruthy();
+
+    const khudlapur = buildDynamicCityRecord({
+      name: 'Khudlapur',
+      nameHi: 'खुदलापुर',
+      state: 'Uttar Pradesh',
+      district: 'Kannauj',
+      lat: 27.1024,
+      lon: 79.7509
+    });
+    expect(khudlapur.nameHi).toBe('खुदलापुर');
+    expect(khudlapur.aqi).toBeNull();
   });
 
   it('persists and deduplicates recent searches', () => {
@@ -125,7 +140,7 @@ describe('Backend All-India Geocoding & Reverse Geocoding', () => {
 
     const res = await geocodeIndiaLocation({ query: 'Kalyanpur, Kanpur' });
     expect(res.ok).toBe(true);
-    expect(res.provider).toBe('OpenStreetMap Nominatim');
+    expect(res.provider).toContain('OpenStreetMap Nominatim');
     expect(res.results[0].name).toContain('Kalyanpur');
     expect(res.results[0].district).toBe('Kanpur Nagar');
     expect(res.results[0].state).toBe('Uttar Pradesh');
@@ -155,13 +170,24 @@ describe('Backend All-India Geocoding & Reverse Geocoding', () => {
     );
 
     const omRes = await geocodeIndiaLocation({ query: 'Ayodhya' });
-    expect(omRes.provider).toBe('Open-Meteo Geocoding');
+    expect(omRes.provider).toContain('Open-Meteo Geocoding');
     expect(omRes.results[0].name).toBe('Ayodhya');
 
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
     const localFallback = await geocodeIndiaLocation({ query: 'Kannauj' });
     expect(localFallback.results.length).toBeGreaterThan(0);
     expect(localFallback.results[0].name).toBe('Kannauj');
+    expect(localFallback.results[0].nameHi).toBe('कन्नौज');
+
+    const ruralKhudlapur = await geocodeIndiaLocation({ query: 'Khudlapur' });
+    expect(ruralKhudlapur.results[0].name).toBe('Khudlapur');
+    expect(ruralKhudlapur.results[0].district).toBe('Kannauj');
+
+    const ruralJalalabad = await geocodeIndiaLocation({ query: 'Jalalabad' });
+    expect(ruralJalalabad.results.some((r) => r.district === 'Kannauj')).toBe(true);
+
+    const agraRes = await geocodeIndiaLocation({ query: 'Agra' });
+    expect(agraRes.results[0].name).toBe('Agra');
 
     const invalid = await geocodeIndiaLocation({ query: 'x' });
     expect(invalid.results).toEqual([]);

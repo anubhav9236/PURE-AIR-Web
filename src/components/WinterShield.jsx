@@ -19,7 +19,7 @@ import {
   Sparkles,
   Thermometer
 } from 'lucide-react';
-import { getAQICategory } from '../services/telemetryService';
+import { calculateCpcbAqi, getCpcbAqiCategory } from '../services/telemetryService';
 import {
   analyzeFogAndVisibility,
   archiveWinterReport,
@@ -130,13 +130,42 @@ export default function WinterShield({ hotspot, onSelectHotspot }) {
   }, []);
 
   const isLive = liveBundle?.source === 'live';
-  const activeAqi = isLive && liveBundle?.aqi !== null ? liveBundle.aqi : hotspot.aqi;
-  const activePm25 = isLive && liveBundle?.pm25 !== null ? liveBundle.pm25 : hotspot.pm25;
-  const activePm10 = isLive && liveBundle?.pm10 !== null ? liveBundle.pm10 : hotspot.pm10;
+  const hasCatalogueBaseline = !hotspot.isDynamicLocation && hotspot.pm25 !== null;
+  const fallbackCpcb = useMemo(
+    () =>
+      hasCatalogueBaseline
+        ? calculateCpcbAqi({ pm25: hotspot.pm25, pm10: hotspot.pm10, no2: hotspot.no2 })
+        : null,
+    [hasCatalogueBaseline, hotspot.pm25, hotspot.pm10, hotspot.no2]
+  );
+  const activeAqi = isLive ? (liveBundle?.aqi ?? null) : (fallbackCpcb?.aqi ?? null);
+  const activeMainPollutant = isLive ? liveBundle?.mainPollutant : fallbackCpcb?.mainPollutant;
+  const activePm25 = isLive
+    ? (liveBundle?.pm25 ?? null)
+    : hasCatalogueBaseline
+      ? hotspot.pm25
+      : null;
+  const activePm10 = isLive
+    ? (liveBundle?.pm10 ?? null)
+    : hasCatalogueBaseline
+      ? hotspot.pm10
+      : null;
   const activeTemp = isLive && liveBundle?.temp !== null ? liveBundle.temp : hotspot.temp;
   const activeHumidity =
     isLive && liveBundle?.humidity !== null ? liveBundle.humidity : hotspot.humidity;
-  const aqiBand = getAQICategory(activeAqi, lang);
+  const aqiBand = getCpcbAqiCategory(activeAqi, lang);
+  const reliabilityStatus = isLive
+    ? liveBundle?.reliability || 'SATELLITE/MODEL ESTIMATE'
+    : 'DATA UNAVAILABLE';
+  const reliabilityTone =
+    reliabilityStatus === 'VERIFIED STATION DATA'
+      ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+      : reliabilityStatus === 'THIRD-PARTY STATION DATA' ||
+          reliabilityStatus === 'NEARBY STATION DATA'
+        ? 'bg-sky-50 text-sky-900 border-sky-300'
+        : reliabilityStatus === 'SATELLITE/MODEL ESTIMATE'
+          ? 'bg-amber-50 text-amber-900 border-amber-300'
+          : 'bg-rose-50 text-rose-900 border-rose-300';
 
   const fogReport = useMemo(
     () =>
@@ -160,8 +189,8 @@ export default function WinterShield({ hotspot, onSelectHotspot }) {
   const safetyScore = useMemo(
     () =>
       computeWinterSafetyScore({
-        aqi: activeAqi,
-        pm25: activePm25,
+        aqi: activeAqi ?? hotspot.aqi ?? 0,
+        pm25: activePm25 ?? hotspot.pm25 ?? 0,
         temp: activeTemp,
         humidity: activeHumidity,
         visibilityKm: fogReport.visibilityKm,
@@ -171,19 +200,34 @@ export default function WinterShield({ hotspot, onSelectHotspot }) {
         isLiveWeather: Boolean(isLive && liveBundle?.temp !== null),
         lang
       }),
-    [activeAqi, activePm25, activeTemp, activeHumidity, fogReport, isLive, liveBundle, lang]
+    [
+      activeAqi,
+      activePm25,
+      hotspot.aqi,
+      hotspot.pm25,
+      activeTemp,
+      activeHumidity,
+      fogReport,
+      isLive,
+      liveBundle,
+      lang
+    ]
   );
 
   const activityPlan = useMemo(
     () =>
       buildOutdoorActivityPlan({
-        city: hotspot,
+        city: {
+          ...hotspot,
+          aqi: activeAqi ?? hotspot.aqi ?? 0,
+          pm25: activePm25 ?? hotspot.pm25 ?? 0
+        },
         liveTelemetry: liveBundle,
         fogReport,
         safetyScore,
         lang
       }),
-    [hotspot, liveBundle, fogReport, safetyScore, lang]
+    [hotspot, activeAqi, activePm25, liveBundle, fogReport, safetyScore, lang]
   );
 
   const stationComparison = useMemo(
@@ -199,14 +243,18 @@ export default function WinterShield({ hotspot, onSelectHotspot }) {
   const recommendations = useMemo(
     () =>
       buildSmartWinterRecommendations({
-        city: hotspot,
+        city: {
+          ...hotspot,
+          aqi: activeAqi ?? hotspot.aqi ?? 0,
+          pm25: activePm25 ?? hotspot.pm25 ?? 0
+        },
         liveTelemetry: liveBundle,
         fogReport,
         safetyScore,
         focusGroup,
         lang
       }),
-    [hotspot, liveBundle, fogReport, safetyScore, focusGroup, lang]
+    [hotspot, activeAqi, activePm25, liveBundle, fogReport, safetyScore, focusGroup, lang]
   );
 
   const alertEvaluation = useMemo(
@@ -315,12 +363,16 @@ export default function WinterShield({ hotspot, onSelectHotspot }) {
       cityId: hotspot.id,
       cityName: hotspot.name,
       dataSource: isLive ? 'live' : 'reference-baseline',
+      reliability: reliabilityStatus,
+      aqiStandard: isLive ? liveBundle?.aqiStandard || 'Indian CPCB NAQI' : 'Indian CPCB NAQI',
+      mainPollutant: activeMainPollutant || null,
       aqi: activeAqi,
       pm25: activePm25,
       pm10: activePm10,
       fogReport,
       safetyScore,
-      stationSummary: stationComparison.summary
+      stationSummary: stationComparison.summary,
+      providerReadings: isLive ? liveBundle?.providerReadings || [] : []
     };
 
     const res = await archiveWinterReport(reportPayload);
@@ -419,26 +471,64 @@ export default function WinterShield({ hotspot, onSelectHotspot }) {
                 <Radio className="w-4 h-4 text-teal-700" aria-hidden="true" />
                 {t('winter.liveAqiTitle')}
               </h2>
-              <Provenance variant={isLive ? 'live' : 'reference'} />
-            </div>
-
-            <div className="flex items-baseline gap-3">
-              <span className="text-4xl font-black text-slate-900 font-mono">{activeAqi}</span>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${aqiBand.badge}`}
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${reliabilityTone}`}
               >
-                {aqiBand.label}
+                {reliabilityStatus}
               </span>
             </div>
+
+            {activeAqi !== null ? (
+              <>
+                <div className="flex items-baseline gap-3 flex-wrap">
+                  <span className="text-4xl font-black text-slate-900 font-mono">{activeAqi}</span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${aqiBand.badge}`}
+                  >
+                    {aqiBand.label}
+                  </span>
+                  <Provenance
+                    variant={
+                      isLive
+                        ? liveBundle?.directStationAvailable
+                          ? 'live'
+                          : 'estimated'
+                        : 'reference'
+                    }
+                  />
+                </div>
+                <div className="text-[11px] font-semibold text-slate-700 flex flex-wrap gap-x-3 gap-y-1">
+                  <span>
+                    <strong>{t('winter.aqiStandardLabel')}:</strong>{' '}
+                    {isLive
+                      ? liveBundle?.aqiStandard || 'Indian CPCB NAQI'
+                      : 'Indian CPCB NAQI (Offline Baseline)'}
+                  </span>
+                  {activeMainPollutant && (
+                    <span>
+                      <strong>{t('winter.mainPollutant')}:</strong> {activeMainPollutant}
+                    </span>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="p-3 rounded-2xl bg-slate-100 border border-slate-300 text-xs font-bold text-slate-800">
+                Verified AQI data currently unavailable.
+              </div>
+            )}
 
             <dl className="grid grid-cols-2 gap-2.5">
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
                 <dt className="text-[11px] font-bold uppercase text-slate-600">PM2.5</dt>
-                <dd className="text-lg font-black text-rose-700 mt-0.5">{activePm25} µg/m³</dd>
+                <dd className="text-lg font-black text-rose-700 mt-0.5">
+                  {activePm25 !== null ? `${activePm25} µg/m³` : 'Unavailable'}
+                </dd>
               </div>
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
                 <dt className="text-[11px] font-bold uppercase text-slate-600">PM10</dt>
-                <dd className="text-lg font-black text-amber-700 mt-0.5">{activePm10} µg/m³</dd>
+                <dd className="text-lg font-black text-amber-700 mt-0.5">
+                  {activePm10 !== null ? `${activePm10} µg/m³` : 'Unavailable'}
+                </dd>
               </div>
             </dl>
 
@@ -462,14 +552,16 @@ export default function WinterShield({ hotspot, onSelectHotspot }) {
           <div className="pt-3 border-t border-slate-200 text-xs text-slate-600 space-y-1">
             <div>
               <strong>{t('winter.lastUpdated')}:</strong>{' '}
-              {isLive ? formatTimestamp(liveBundle?.observedAt) : 'Reference baseline (offline)'}
+              {isLive ? formatTimestamp(liveBundle?.observedAt) : 'Unavailable'}
             </div>
             <div>
               <strong>{t('winter.provider')}:</strong>{' '}
-              {isLive ? liveBundle?.provider : 'PureAir City Catalogue'}
+              {isLive ? liveBundle?.provider : 'No verified feed'}
             </div>
             {isLive && liveBundle?.stationCoverageNote && (
-              <p className="text-[11px] text-slate-600 pt-0.5">{liveBundle.stationCoverageNote}</p>
+              <p className="text-[11px] text-slate-700 pt-0.5 font-medium">
+                {liveBundle.stationCoverageNote}
+              </p>
             )}
           </div>
         </section>
@@ -590,6 +682,107 @@ export default function WinterShield({ hotspot, onSelectHotspot }) {
           </div>
         </section>
       </div>
+
+      {/* ---- Provider & AQI Standard Comparison (Never Mixed) ---- */}
+      {isLive &&
+        Array.isArray(liveBundle?.providerReadings) &&
+        liveBundle.providerReadings.length > 0 && (
+          <section
+            aria-labelledby="source-comparison-heading"
+            className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 shadow-sm space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2
+                id="source-comparison-heading"
+                className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2"
+              >
+                <Radio className="w-5 h-5 text-teal-700" aria-hidden="true" />
+                {t('winter.sourceComparisonTitle')}
+              </h2>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 border border-slate-200">
+                {liveBundle.directStationAvailable
+                  ? 'Physical station feed active'
+                  : 'No local CAAQMS station • Estimate + scale comparison'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {liveBundle.providerReadings.map((reading) => {
+                const isCpcbScale = reading.aqiStandard === 'Indian CPCB NAQI';
+                const cpcbCategory = isCpcbScale ? getCpcbAqiCategory(reading.aqi, lang) : null;
+                return (
+                  <article
+                    key={`${reading.provider}-${reading.aqiStandard}`}
+                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3 text-xs"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="font-bold text-slate-900 leading-snug">
+                          {reading.provider}
+                        </h3>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-white text-slate-800 border border-slate-300 shrink-0">
+                          {reading.reliability}
+                        </span>
+                      </div>
+
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <span className="text-2xl font-black font-mono text-slate-900">
+                          {reading.aqi ?? 'N/A'}
+                        </span>
+                        <span className="text-[11px] font-bold text-teal-900">
+                          {reading.aqiStandard}
+                        </span>
+                        {cpcbCategory ? (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${cpcbCategory.badge}`}
+                          >
+                            {cpcbCategory.label}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-100 text-slate-800 border-slate-300">
+                            US EPA Scale (Separate)
+                          </span>
+                        )}
+                      </div>
+
+                      <dl className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-700">
+                        <div>
+                          <dt className="font-bold text-slate-600">{t('winter.mainPollutant')}</dt>
+                          <dd>{reading.mainPollutant || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt className="font-bold text-slate-600">PM2.5 / PM10</dt>
+                          <dd>
+                            {reading.pm25 ?? '—'} / {reading.pm10 ?? '—'} µg/m³
+                          </dd>
+                        </div>
+                        <div className="col-span-2">
+                          <dt className="font-bold text-slate-600">{t('winter.stationName')}</dt>
+                          <dd>
+                            {reading.stationName || '—'}
+                            {Number.isFinite(reading.distanceKm)
+                              ? ` (${reading.distanceKm} km)`
+                              : ''}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200 text-[11px] text-slate-600 space-y-1">
+                      <div>
+                        <strong>{t('winter.lastUpdated')}:</strong>{' '}
+                        {formatTimestamp(reading.observedAt)}
+                      </div>
+                      {reading.methodologyNote && (
+                        <p className="text-slate-700 leading-relaxed">{reading.methodologyNote}</p>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
       {/* ---- 4. Smart Outdoor Activity Planner ---- */}
       <section

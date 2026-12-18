@@ -424,8 +424,8 @@ North Indian winters combine severe particulate trapping (thermal inversions, cr
 
 ### New Winter Shield Features (Addition-Only)
 
-1. **All-India Dynamic Location Search (28 States & 8 UTs)** — Search any Indian state, district, city, town, village, or locality (e.g., `Kalyanpur, Kanpur, Uttar Pradesh`, `Kannauj`) via OpenStreetMap Nominatim + Open-Meteo Geocoding fallback, plus geolocation detection, state/district/nearby filters, recent searches, and an **Interactive India AQI & Station Map**.
-2. **Live AQI Monitoring** — Real-time PM2.5, PM10, NO2, O3, SO2, CO, US EPA AQI category, observation timestamp, nearest station distance, and honest offline fallback via `GET /api/winter` (Open-Meteo Air Quality + Weather, plus optional OpenAQ v3).
+1. **All-India Dynamic Location Search (28 States & 8 UTs)** — Search any Indian state, district, city, town, village, or locality (e.g., `Kalyanpur, Kanpur`, `Kannauj`, `Khudlapur`, `Jalalabad`) via OpenStreetMap Nominatim (`namedetails=1` for Hindi + English names) + Open-Meteo Geocoding + curated rural Uttar Pradesh directory, plus geolocation detection, state/district/nearby filters, recent searches, and an **Interactive India AQI & Station Map**.
+2. **Live CPCB NAQI Monitoring & Source Reliability System** — Computes official **Indian CPCB NAQI** (`0–50 Good`, `51–100 Satisfactory`, `101–200 Moderate`, `201–300 Poor`, `301–400 Very Poor`, `401–500 Severe`) from live PM2.5, PM10, NO2, O3, SO2, and CO breakpoints (`src/services/telemetry/cpcbAqi.js`). Prioritizes **Official CPCB (`data.gov.in`) > OpenAQ v3 Physical Stations > Open-Meteo CAMS 11 km Model Estimates**, tags every reading with a reliability status (`VERIFIED STATION DATA`, `THIRD-PARTY STATION DATA`, `SATELLITE/MODEL ESTIMATE`, `NEARBY STATION DATA`, `STALE DATA`, `DATA UNAVAILABLE`), displays `US EPA AQI` strictly on its own separate comparison card without ever mixing scales, and shows `"Verified AQI data currently unavailable."` when verified readings are absent or offline.
 3. **Fog & Visibility Tracker** — Live visibility (`km`), temperature, humidity, Magnus-Tetens dew point, WMO weather condition, and explicit separation of directly measured visibility vs dew-point fog estimates.
 4. **Winter Safety Score** — Explainable 0–100 score combining AQI/PM2.5 (55%), visibility/fog (20%), cold-inversion stress (15%), and humidity trapping (10%), listing measured vs estimated inputs.
 5. **Smart Outdoor Activity Planner** — Individual risk assessments, precautions, optimal time windows, and medical/traffic safety disclaimers for **Walking**, **Jogging**, **Cycling**, and **Outdoor Sports**.
@@ -472,6 +472,7 @@ Browser (Vercel SPA)
 See `.env.example` for full details:
 
 - `GEMINI_API_KEY` — Server-side Google AI Studio key (optional; offline guide works without it)
+- `DATA_GOV_IN_API_KEY` — Optional official CPCB (`data.gov.in`) CAAQMS station feed key (free government data portal key)
 - `OPENAQ_API_KEY` — Optional OpenAQ v3 key for physical ground stations
 - `AWS_API_GATEWAY_URL` / `AWS_API_GATEWAY_TOKEN` — Deployed API Gateway HTTP API URL (Option A)
 - `AWS_REGION`, `DYNAMODB_HISTORY_TABLE`, `DYNAMODB_PREFS_TABLE`, `SNS_TOPIC_ARN`, `S3_REPORTS_BUCKET` — Direct AWS SDK v3 config (Option B)

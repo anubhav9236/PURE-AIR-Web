@@ -25,7 +25,7 @@ const MAX_RECENT_LOCATIONS = 8;
  *   capital: string,
  *   lat: number,
  *   lon: number,
- *   locations: Array<{ name: string, district: string, lat: number, lon: number }>
+ *   locations: Array<{ name: string, nameHi?: string, district: string, lat: number, lon: number, hasCpcbHub?: boolean, cpcbStationName?: string }>
  * }>}
  */
 export const INDIA_STATES_AND_UTS = [
@@ -370,20 +370,149 @@ export const INDIA_STATES_AND_UTS = [
     lat: 26.8467,
     lon: 80.9462,
     locations: [
-      { name: 'Lucknow', district: 'Lucknow', lat: 26.8467, lon: 80.9462 },
-      { name: 'Kanpur', district: 'Kanpur Nagar', lat: 26.4499, lon: 80.3319 },
-      { name: 'Kalyanpur, Kanpur', district: 'Kanpur Nagar', lat: 26.5037, lon: 80.2526 },
-      { name: 'Kannauj', district: 'Kannauj', lat: 27.0552, lon: 79.9181 },
-      { name: 'Varanasi', district: 'Varanasi', lat: 25.3176, lon: 82.9739 },
-      { name: 'Prayagraj', district: 'Prayagraj', lat: 25.4358, lon: 81.8463 },
-      { name: 'Agra', district: 'Agra', lat: 27.1767, lon: 78.0081 },
-      { name: 'Noida', district: 'Gautam Buddha Nagar', lat: 28.5355, lon: 77.391 },
-      { name: 'Gorakhpur', district: 'Gorakhpur', lat: 26.7606, lon: 83.3732 },
-      { name: 'Meerut', district: 'Meerut', lat: 28.9845, lon: 77.7064 },
-      { name: 'Bareilly', district: 'Bareilly', lat: 28.367, lon: 79.4304 },
-      { name: 'Jhansi', district: 'Jhansi', lat: 25.4484, lon: 78.5685 },
-      { name: 'Ayodhya', district: 'Ayodhya', lat: 26.7922, lon: 82.1998 },
-      { name: 'Mathura', district: 'Mathura', lat: 27.4924, lon: 77.6737 }
+      {
+        name: 'Lucknow',
+        nameHi: 'लखनऊ',
+        district: 'Lucknow',
+        lat: 26.8467,
+        lon: 80.9462,
+        hasCpcbHub: true,
+        cpcbStationName: 'Lalbagh / Talkatora CAAQMS, Lucknow'
+      },
+      {
+        name: 'Kanpur',
+        nameHi: 'कानपुर',
+        district: 'Kanpur Nagar',
+        lat: 26.4499,
+        lon: 80.3319,
+        hasCpcbHub: true,
+        cpcbStationName: 'Nehru Nagar / IITK CAAQMS, Kanpur'
+      },
+      {
+        name: 'Kalyanpur, Kanpur',
+        nameHi: 'कल्याणपुर, कानपुर',
+        district: 'Kanpur Nagar',
+        lat: 26.5037,
+        lon: 80.2526
+      },
+      { name: 'Kannauj', nameHi: 'कन्नौज', district: 'Kannauj', lat: 27.0552, lon: 79.9181 },
+      {
+        name: 'Khudlapur',
+        nameHi: 'खुदलापुर',
+        district: 'Kannauj',
+        lat: 27.1024,
+        lon: 79.7509
+      },
+      {
+        name: 'Jalalabad (Kannauj)',
+        nameHi: 'जलालाबाद (कन्नौज)',
+        district: 'Kannauj',
+        lat: 27.1011,
+        lon: 79.7808
+      },
+      {
+        name: 'Gursahaiganj',
+        nameHi: 'गुरसहायगंज',
+        district: 'Kannauj',
+        lat: 27.1178,
+        lon: 79.7316
+      },
+      {
+        name: 'Chhibramau',
+        nameHi: 'छिबरामऊ',
+        district: 'Kannauj',
+        lat: 27.0776,
+        lon: 79.5857
+      },
+      { name: 'Tirwa', nameHi: 'तिर्वा', district: 'Kannauj', lat: 26.9065, lon: 79.7062 },
+      { name: 'Saurikh', nameHi: 'सौरिख', district: 'Kannauj', lat: 27.0305, lon: 79.489 },
+      {
+        name: 'Farrukhabad',
+        nameHi: 'फर्रुखाबाद',
+        district: 'Farrukhabad',
+        lat: 27.3917,
+        lon: 79.5801
+      },
+      { name: 'Hardoi', nameHi: 'हरदोई', district: 'Hardoi', lat: 27.3958, lon: 80.1312 },
+      { name: 'Etawah', nameHi: 'इटावा', district: 'Etawah', lat: 26.7855, lon: 79.0215 },
+      { name: 'Mainpuri', nameHi: 'मैनपुरी', district: 'Mainpuri', lat: 27.2286, lon: 79.0252 },
+      { name: 'Auraiya', nameHi: 'औरैया', district: 'Auraiya', lat: 26.4655, lon: 79.5091 },
+      { name: 'Fatehpur', nameHi: 'फतेहपुर', district: 'Fatehpur', lat: 25.928, lon: 80.813 },
+      { name: 'Unnao', nameHi: 'उन्नाव', district: 'Unnao', lat: 26.5464, lon: 80.4879 },
+      {
+        name: 'Varanasi',
+        nameHi: 'वाराणसी',
+        district: 'Varanasi',
+        lat: 25.3176,
+        lon: 82.9739,
+        hasCpcbHub: true,
+        cpcbStationName: 'Ardhali Bazar CAAQMS, Varanasi'
+      },
+      {
+        name: 'Prayagraj',
+        nameHi: 'प्रयागराज',
+        district: 'Prayagraj',
+        lat: 25.4358,
+        lon: 81.8463,
+        hasCpcbHub: true,
+        cpcbStationName: 'Motilal Nehru NIT CAAQMS, Prayagraj'
+      },
+      {
+        name: 'Agra',
+        nameHi: 'आगरा',
+        district: 'Agra',
+        lat: 27.1767,
+        lon: 78.0081,
+        hasCpcbHub: true,
+        cpcbStationName: 'Sanjay Place CAAQMS, Agra'
+      },
+      {
+        name: 'Noida',
+        nameHi: 'नोएडा',
+        district: 'Gautam Buddha Nagar',
+        lat: 28.5355,
+        lon: 77.391,
+        hasCpcbHub: true,
+        cpcbStationName: 'Sector 62 CAAQMS, Noida'
+      },
+      {
+        name: 'Gorakhpur',
+        nameHi: 'गोरखपुर',
+        district: 'Gorakhpur',
+        lat: 26.7606,
+        lon: 83.3732,
+        hasCpcbHub: true,
+        cpcbStationName: 'MMMUT CAAQMS, Gorakhpur'
+      },
+      {
+        name: 'Meerut',
+        nameHi: 'मेरठ',
+        district: 'Meerut',
+        lat: 28.9845,
+        lon: 77.7064,
+        hasCpcbHub: true,
+        cpcbStationName: 'Ganga Nagar CAAQMS, Meerut'
+      },
+      {
+        name: 'Bareilly',
+        nameHi: 'बरेली',
+        district: 'Bareilly',
+        lat: 28.367,
+        lon: 79.4304,
+        hasCpcbHub: true,
+        cpcbStationName: 'Civil Lines CAAQMS, Bareilly'
+      },
+      {
+        name: 'Jhansi',
+        nameHi: 'झांसी',
+        district: 'Jhansi',
+        lat: 25.4484,
+        lon: 78.5685,
+        hasCpcbHub: true,
+        cpcbStationName: 'Shivaji Nagar CAAQMS, Jhansi'
+      },
+      { name: 'Ayodhya', nameHi: 'अयोध्या', district: 'Ayodhya', lat: 26.7922, lon: 82.1998 },
+      { name: 'Mathura', nameHi: 'मथुरा', district: 'Mathura', lat: 27.4924, lon: 77.6737 }
     ]
   },
   {
@@ -558,13 +687,60 @@ export function findNearestCatalogueCity(lat, lon) {
 }
 
 /**
+ * Known official CPCB / State PCB Continuous Ambient Air Quality Monitoring
+ * Station (CAAQMS) hub cities across India, used ONLY to compute actual distance
+ * to the nearest verified monitoring network — NEVER to copy another city's AQI.
+ */
+export const KNOWN_CPCB_CAAQMS_HUBS = [
+  ...ALL_INDIAN_CITIES.map((c) => ({
+    name: `${c.name} CPCB/SPCB CAAQMS Hub`,
+    city: c.name,
+    state: c.state,
+    lat: c.lat,
+    lon: c.lon
+  })),
+  ...INDIA_STATES_AND_UTS.flatMap((s) =>
+    s.locations
+      .filter((loc) => loc.hasCpcbHub)
+      .map((loc) => ({
+        name: loc.cpcbStationName || `${loc.name} CAAQMS Hub`,
+        city: loc.name,
+        state: s.name,
+        lat: loc.lat,
+        lon: loc.lon
+      }))
+  )
+];
+
+/**
+ * Find the nearest known official CPCB/SPCB CAAQMS hub city by Haversine distance.
+ * @param {number} lat
+ * @param {number} lon
+ * @returns {{ name: string, city: string, state: string, lat: number, lon: number, distanceKm: number }}
+ */
+export function findNearestCpcbHub(lat, lon) {
+  let best = KNOWN_CPCB_CAAQMS_HUBS[0];
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const hub of KNOWN_CPCB_CAAQMS_HUBS) {
+    const d = haversineKm(lat, lon, hub.lat, hub.lon);
+    if (d < bestDist) {
+      bestDist = d;
+      best = hub;
+    }
+  }
+  return { ...best, distanceKm: bestDist };
+}
+
+/**
  * Convert any geocoded or browsed Indian location into a CityRecord-compatible
- * object so every workspace (Smog Shield, Planner, Scanner, Hack Lab, Impact,
- * Chat, Winter Shield) works seamlessly across all of India.
+ * object. For locations outside the 37-city reference catalogue, baseline AQI
+ * fields remain `null` so another city's AQI (such as Lucknow or Kanpur) is
+ * NEVER copied onto the user's town or locality.
  *
  * @param {{
  *   id?: string,
  *   name: string,
+ *   nameHi?: string,
  *   state?: string,
  *   district?: string,
  *   locality?: string,
@@ -596,19 +772,32 @@ export function buildDynamicCityRecord(loc) {
       .slice(0, 48) || `in-${lat.toFixed(2)}-${lon.toFixed(2)}`;
 
   return {
-    ...nearest,
     id: slug,
     name: String(loc.name || nearest.name),
+    nameHi: loc.nameHi || undefined,
     state: String(loc.state || stateObj?.name || 'India'),
     region: String(stateObj?.region || nearest.region),
     district: loc.district || undefined,
     locality: loc.locality || undefined,
     lat,
     lon,
+    aqi: null,
+    pm25: null,
+    pm10: null,
+    no2: null,
+    temp: nearest.temp,
+    humidity: nearest.humidity,
+    inversionStrength: nearest.inversionStrength,
+    smogType: nearest.smogType,
+    status: 'Verified AQI data currently unavailable',
+    color: '#64748b',
+    peakSmogHours: nearest.peakSmogHours,
+    safeWindow: nearest.safeWindow,
     isDynamicLocation: true,
     locationSource: loc.source || 'All-India Geocoder',
     nearestReferenceCity: nearest.name,
-    nearestReferenceDistanceKm: distanceKm
+    nearestReferenceDistanceKm: distanceKm,
+    nearestReferencePm25: nearest.pm25
   };
 }
 

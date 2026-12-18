@@ -38,8 +38,13 @@ describe('WinterShield workspace', () => {
               cityId: 'delhi',
               cityName: 'Delhi NCR',
               source: 'live',
-              provider: 'Open-Meteo Air & Weather',
-              aqi: 215,
+              provider: 'Open-Meteo CAMS Model (CPCB NAQI)',
+              aqiStandard: 'Indian CPCB NAQI',
+              mainPollutant: 'PM2.5',
+              reliability: 'SATELLITE/MODEL ESTIMATE',
+              directStationAvailable: false,
+              aqi: 335,
+              usAqi: 215,
               pm25: 165,
               pm10: 240,
               no2: 48,
@@ -50,6 +55,38 @@ describe('WinterShield workspace', () => {
               observedAt: nowIso,
               fetchedAt: nowIso,
               hourly: [],
+              providerReadings: [
+                {
+                  provider: 'Open-Meteo CAMS Atmospheric Model (CPCB NAQI)',
+                  networkTier: 'satellite-model',
+                  reliability: 'SATELLITE/MODEL ESTIMATE',
+                  aqi: 335,
+                  aqiStandard: 'Indian CPCB NAQI',
+                  mainPollutant: 'PM2.5',
+                  pm25: 165,
+                  pm10: 240,
+                  stationName: 'Delhi Grid Cell',
+                  distanceKm: 0,
+                  observedAt: nowIso,
+                  isEstimate: true,
+                  methodologyNote: 'Model concentrations converted to CPCB NAQI.'
+                },
+                {
+                  provider: 'Open-Meteo CAMS Atmospheric Model (Raw US EPA Scale)',
+                  networkTier: 'satellite-model',
+                  reliability: 'SATELLITE/MODEL ESTIMATE',
+                  aqi: 215,
+                  aqiStandard: 'US EPA AQI',
+                  mainPollutant: 'PM2.5 / O3',
+                  pm25: 165,
+                  pm10: 240,
+                  stationName: 'Delhi Grid Cell',
+                  distanceKm: 0,
+                  observedAt: nowIso,
+                  isEstimate: true,
+                  methodologyNote: 'Separate US EPA NowCast scale.'
+                }
+              ],
               stations: [
                 {
                   id: 'st-1',
@@ -113,6 +150,8 @@ describe('WinterShield workspace', () => {
     expect(screen.getByText('0.7 km')).toBeInTheDocument();
     expect(screen.getAllByText('Delhi Center').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('AWS: api-gateway-lambda')).toBeInTheDocument();
+    expect(screen.getByText(/Provider & AQI Standard Comparison/i)).toBeInTheDocument();
+    expect(screen.getByText('US EPA Scale (Separate)')).toBeInTheDocument();
 
     // Change household focus
     await user.selectOptions(screen.getByLabelText(/household focus/i), 'children');
@@ -161,5 +200,37 @@ describe('WinterShield workspace', () => {
 
     await user.click(screen.getByRole('button', { name: /save preferences/i }));
     expect(await screen.findByText(/Preferences processed|kept in browser/i)).toBeInTheDocument();
+  });
+
+  it('displays Verified AQI data currently unavailable for dynamic locations when live endpoint fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) })
+    );
+
+    const dynamicKannauj = {
+      ...HOTSPOT,
+      id: 'up-kannauj',
+      name: 'Kannauj',
+      state: 'Uttar Pradesh',
+      isDynamicLocation: true,
+      aqi: null,
+      pm25: null,
+      pm10: null,
+      no2: null,
+      nearestReferenceCity: 'Kanpur',
+      nearestReferenceDistanceKm: 78
+    };
+
+    render(
+      <LanguageProvider>
+        <WinterShield hotspot={dynamicKannauj} />
+      </LanguageProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Verified AQI data currently unavailable\./i)).toBeInTheDocument();
+    });
+    expect(screen.getByText('DATA UNAVAILABLE')).toBeInTheDocument();
   });
 });

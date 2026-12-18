@@ -7,4 +7,9 @@
 
 export { ALL_INDIAN_CITIES, GLOBAL_SMOG_HOTSPOTS } from './telemetry/cityCatalogue.js';
 export { calculateAQIFromPM25, generateDiurnalCurve, getAQICategory } from './telemetry/aqi.js';
+export {
+  calculateCpcbAqi,
+  calculateCpcbSubIndex,
+  getCpcbAqiCategory
+} from './telemetry/cpcbAqi.js';
 export { VULNERABLE_PROFILES } from './telemetry/vulnerableProfiles.js';
