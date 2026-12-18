@@ -12,6 +12,11 @@ dist
 dist-ssr
 coverage
 *.local
+.env
+.env.*
+!.env.example
+.aws-sam
+aws/.aws-sam
 playwright-report
 test-results
 blob-report

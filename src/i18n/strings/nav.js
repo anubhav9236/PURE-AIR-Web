@@ -5,6 +5,7 @@
 /** @type {Record<string, { en: string, hi: string }>} */
 export const navStrings = {
   'nav.dashboard': { en: 'Smog Shield', hi: 'स्मॉग शील्ड' },
+  'nav.winter': { en: 'Winter Shield', hi: 'विंटर शील्ड' },
   'nav.planner': { en: 'AI Smog-Armor', hi: 'एआई स्मॉग-आर्मर' },
   'nav.scanner': { en: 'Room Vision Auditor', hi: 'कमरा विज़न ऑडिटर' },
   'nav.hacklab': { en: 'DIY Hack Lab', hi: 'डीआईवाई हैक लैब' },

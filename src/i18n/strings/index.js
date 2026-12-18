@@ -18,6 +18,7 @@ import { scannerStrings } from './scanner.js';
 import { hacklabStrings } from './hacklab.js';
 import { impactStrings } from './impact.js';
 import { chatStrings } from './chat.js';
+import { winterStrings } from './winter.js';
 
 /** @type {Record<string, { en: string, hi: string }>} */
 export const STRINGS = {
@@ -29,7 +30,8 @@ export const STRINGS = {
   ...scannerStrings,
   ...hacklabStrings,
   ...impactStrings,
-  ...chatStrings
+  ...chatStrings,
+  ...winterStrings
 };
 
 /**

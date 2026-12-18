@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { getViolations, formatViolations } from './axeHelper.js';
 import LanguageProvider from '../../src/i18n/LanguageProvider.jsx';
 import SmogShieldDashboard from '../../src/components/SmogShieldDashboard.jsx';
+import WinterShield from '../../src/components/WinterShield.jsx';
 import GenAISmogPlanner from '../../src/components/GenAISmogPlanner.jsx';
 import IAQRoomScanner from '../../src/components/IAQRoomScanner.jsx';
 import IAQHackLab from '../../src/components/IAQHackLab.jsx';
@@ -23,6 +24,10 @@ const WORKSPACES = [
         onNavigateToHackLab={vi.fn()}
       />
     )
+  },
+  {
+    name: 'Winter Shield workspace',
+    render: () => <WinterShield hotspot={HOTSPOT} onSelectHotspot={vi.fn()} />
   },
   {
     name: 'AI Smog-Armor planner',

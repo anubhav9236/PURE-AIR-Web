@@ -57,6 +57,18 @@ export interface CityRecord {
   peakSmogHours: string;
   /** the safest outdoor window */
   safeWindow: string;
+  /** optional district name for dynamic All-India locations */
+  district?: string;
+  /** optional locality/town/village name */
+  locality?: string;
+  /** true when resolved dynamically outside the 37-city catalogue */
+  isDynamicLocation?: boolean;
+  /** geocoding provider name */
+  locationSource?: string;
+  /** nearest catalogue baseline city name */
+  nearestReferenceCity?: string;
+  /** distance to nearest catalogue city in km */
+  nearestReferenceDistanceKm?: number;
 }
 
 /** A point on the modelled 24-hour pollution curve. */
@@ -212,3 +224,155 @@ export interface FamilyProfile {
  * - `live` - a genuine model response from the provider.
  */
 export type ProvenanceKind = 'reference' | 'estimated' | 'advisory' | 'live';
+
+/** Hourly point returned from live air/weather telemetry or reference curve. */
+export interface WinterHourlyPoint {
+  time: string;
+  hourLabel: string;
+  pm25: number | null;
+  pm10: number | null;
+  aqi: number | null;
+  temp: number | null;
+  humidity: number | null;
+  visibilityKm: number | null;
+}
+
+/** Live monitoring response for a city. */
+export interface LiveTelemetrySnapshot {
+  cityId: string;
+  cityName: string;
+  source: 'live' | 'unavailable';
+  provider: string;
+  aqi: number | null;
+  pm25: number | null;
+  pm10: number | null;
+  no2: number | null;
+  o3?: number | null;
+  so2?: number | null;
+  co?: number | null;
+  temp: number | null;
+  humidity: number | null;
+  visibilityMeters: number | null;
+  weatherCode: number | null;
+  observedAt: string | null;
+  fetchedAt: string;
+  nearestStationName?: string | null;
+  nearestStationDistanceKm?: number | null;
+  stationCoverageNote?: string;
+  hourly: WinterHourlyPoint[];
+  stations: Array<Record<string, any>>;
+  error?: string;
+}
+
+/** Fog & visibility report separating measured vs estimated signals. */
+export interface FogVisibilityReport {
+  visibilityKm: number | null;
+  visibilityMeasured: boolean;
+  temp: number | null;
+  humidity: number | null;
+  dewPointC: number | null;
+  dewSpreadC: number | null;
+  weatherCode: number | null;
+  weatherCondition: string;
+  fogRisk: string;
+  fogRiskLevel: string;
+  fogRiskSource: 'measured' | 'estimated';
+  summary: string;
+}
+
+/** Factor contribution inside a WinterSafetyScore. */
+export interface SafetyScoreFactor {
+  id: string;
+  label: string;
+  subScore: number;
+  weightPercent: number;
+  provenance: 'live' | 'estimated' | 'reference';
+  detail: string;
+}
+
+/** Composite Winter Safety Score with provenance disclosure. */
+export interface WinterSafetyScore {
+  score: number;
+  band: string;
+  bandKey: string;
+  tone: string;
+  confidence: 'high' | 'moderate' | 'limited';
+  measuredInputs: string[];
+  estimatedInputs: string[];
+  factors: SafetyScoreFactor[];
+  explanation: string;
+}
+
+/** Outdoor activity recommendation item. */
+export interface ActivityRecommendation {
+  id: 'walking' | 'jogging' | 'cycling' | 'sports';
+  label: string;
+  suitability: 'Recommended' | 'Caution' | 'Avoid Outdoors';
+  suitabilityTone: 'emerald' | 'amber' | 'rose';
+  bestWindow: string;
+  windowSource: 'live' | 'reference';
+  risks: string[];
+  precautions: string[];
+  disclaimer: string;
+}
+
+/** Normalized nearby monitoring station entry. */
+export interface MonitoringStation {
+  id: string;
+  name: string;
+  lat?: number | null;
+  lon?: number | null;
+  distanceKm: number | null;
+  aqi: number | null;
+  pm25: number | null;
+  pm10: number | null;
+  lastReportedAt: string | null;
+  ageMinutes: number | null;
+  status: 'fresh' | 'stale' | 'missing' | 'unreliable';
+  safeToTrust: boolean;
+  categoryLabel: string;
+  provider: string;
+}
+
+/** Result of comparing nearby stations for a Clear Air Window. */
+export interface StationComparisonResult {
+  stations: MonitoringStation[];
+  trustedCount: number;
+  staleOrInvalidCount: number;
+  cleanestTrustedStation: MonitoringStation | null;
+  hasSafeArea: boolean;
+  summary: string;
+}
+
+/** Personalized winter recommendation bundle. */
+export interface WinterRecommendationReport {
+  headline: string;
+  outdoorFavorable: boolean;
+  indoorAlternatives: string[];
+  protectionTips: string[];
+  personalizedActions: string[];
+  source: 'live-informed' | 'reference-informed';
+}
+
+/** User-configurable winter alert preferences. */
+export interface AlertPreferences {
+  enabled: boolean;
+  aqiThreshold: number;
+  fogVisibilityThresholdKm: number;
+  cooldownMinutes: number;
+  browserNotifications: boolean;
+  emailOptIn: string;
+  awsSyncEnabled: boolean;
+  lastNotifiedAt: string | null;
+  lastAlertSignature: string | null;
+}
+
+/** Evaluation outcome of alert thresholds and deduplication. */
+export interface AlertEvaluation {
+  shouldNotify: boolean;
+  suppressedDuplicate: boolean;
+  severity: 'none' | 'warning' | 'critical';
+  reasons: string[];
+  signature: string | null;
+  message: string;
+}

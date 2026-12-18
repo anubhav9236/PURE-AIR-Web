@@ -9,6 +9,7 @@ import { Wind } from 'lucide-react';
 
 // The dashboard is the landing view, so it ships in the initial bundle.
 // Every other workspace is split out to keep the first paint light.
+const WinterShield = lazy(() => import('./components/WinterShield'));
 const GenAISmogPlanner = lazy(() => import('./components/GenAISmogPlanner'));
 const IAQRoomScanner = lazy(() => import('./components/IAQRoomScanner'));
 const IAQHackLab = lazy(() => import('./components/IAQHackLab'));
@@ -111,7 +112,12 @@ function AppContent() {
                   hotspot={selectedHotspot}
                   onNavigateToPlanner={() => setActiveTab('planner')}
                   onNavigateToHackLab={() => setActiveTab('hacklab')}
+                  onNavigateToWinter={() => setActiveTab('winter')}
                 />
+              )}
+
+              {tab === 'winter' && (
+                <WinterShield hotspot={selectedHotspot} onSelectHotspot={setSelectedHotspot} />
               )}
 
               {tab === 'planner' && (

@@ -413,3 +413,86 @@ Accessibility is **verified, not asserted**:
   a sighted user reads.
 - Scrollable regions are keyboard reachable, and the modal traps focus while
   it is open.
+
+---
+
+## Winter Hacks 2026 Upgrade (WeMakeDevs x AWS Builder Center)
+
+### Problem Statement
+
+North Indian winters combine severe particulate trapping (thermal inversions, crop-residue/biomass burning, vehicular soot) with dense radiation fog. Families rarely have a single trustworthy view that distinguishes **live sensor observations** from **modelled estimates**, warns against **stale monitoring stations**, explains **fog vs air quality risk**, and recommends safe outdoor windows.
+
+### New Winter Shield Features (Addition-Only)
+
+1. **All-India Dynamic Location Search (28 States & 8 UTs)** — Search any Indian state, district, city, town, village, or locality (e.g., `Kalyanpur, Kanpur, Uttar Pradesh`, `Kannauj`) via OpenStreetMap Nominatim + Open-Meteo Geocoding fallback, plus geolocation detection, state/district/nearby filters, recent searches, and an **Interactive India AQI & Station Map**.
+2. **Live AQI Monitoring** — Real-time PM2.5, PM10, NO2, O3, SO2, CO, US EPA AQI category, observation timestamp, nearest station distance, and honest offline fallback via `GET /api/winter` (Open-Meteo Air Quality + Weather, plus optional OpenAQ v3).
+3. **Fog & Visibility Tracker** — Live visibility (`km`), temperature, humidity, Magnus-Tetens dew point, WMO weather condition, and explicit separation of directly measured visibility vs dew-point fog estimates.
+4. **Winter Safety Score** — Explainable 0–100 score combining AQI/PM2.5 (55%), visibility/fog (20%), cold-inversion stress (15%), and humidity trapping (10%), listing measured vs estimated inputs.
+5. **Smart Outdoor Activity Planner** — Individual risk assessments, precautions, optimal time windows, and medical/traffic safety disclaimers for **Walking**, **Jogging**, **Cycling**, and **Outdoor Sports**.
+6. **Clear Air Window** — Multi-station comparison showing Haversine distance (`km`), latest reporting timestamp, age, and strict `fresh` vs `stale` (> 3 h) / `missing` / `unreliable` gating so outdated readings are never used to declare air safe.
+7. **Smart Winter Recommendations** — Household-focus selector (Family, Children, Seniors, Commuters) generating indoor alternatives and practical winter protection tips.
+8. **Smart Notifications & AWS Sync** — Configurable AQI threshold, fog visibility threshold, cooldown-based duplicate suppression, browser notification opt-in, and optional AWS SNS/DynamoDB/S3 sync.
+
+### Technology Stack
+
+- **Frontend**: React 19, Vite 8, Tailwind CSS v4, Lucide Icons, bilingual EN/HI i18n
+- **Backend / Edge**: Node.js 22 HTTP server (`server/index.js`, `server/winterApi.js`, `server/geminiProxy.js`), Vercel Serverless Functions (`api/gemini.js`, `api/winter.js`)
+- **Live Telemetry**: Open-Meteo Air Quality & Weather APIs (free, no key required) + optional OpenAQ v3
+- **AWS Cloud**: AWS SAM (`aws/template.yaml`), Amazon API Gateway (HTTP API), AWS Lambda (Node.js 22, arm64), Amazon DynamoDB (On-Demand + TTL), Amazon SNS, Amazon S3 (AES-256, public access blocked), `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`, `@aws-sdk/client-sns`, `@aws-sdk/client-s3`
+
+### AWS Serverless Architecture
+
+```text
+Browser (Vercel SPA)
+  ├── /api/gemini  ──▶ Gemini Proxy (server/geminiProxy.js) ──▶ Google Gemini
+  └── /api/winter* ──▶ Winter API (server/winterApi.js)
+                         ├── Open-Meteo / OpenAQ v3 (live telemetry + stations)
+                         └── server/awsClient.js (no AWS creds in browser)
+                               ├── Amazon API Gateway HTTP API (aws/template.yaml)
+                               │     ├── Lambda: telemetry.mjs   ──▶ DynamoDB (PureAirWinterHistory, TTL)
+                               │     ├── Lambda: preferences.mjs ──▶ DynamoDB (PureAirAlertPreferences) + SNS
+                               │     └── Lambda: reports.mjs     ──▶ Amazon S3 (Private AES-256 Bucket)
+                               └── Graceful local-only fallback when AWS env vars are unset
+```
+
+### Winter API Endpoints
+
+| Endpoint                          | Method         | Purpose                                                                       |
+| --------------------------------- | -------------- | ----------------------------------------------------------------------------- |
+| `/api/winter?cityId=&lat=&lon=`   | `GET`          | Live AQI, PM2.5, PM10, NO2/O3/SO2/CO, visibility, weather, nearby stations    |
+| `/api/winter/locations?q=&state=` | `GET`          | All-India dynamic geocoding (Nominatim + Open-Meteo + 28-State/8-UT fallback) |
+| `/api/winter/reverse?lat=&lon=`   | `GET`          | Reverse geocode GPS coordinates to Indian state/district/locality             |
+| `/api/winter/aws-status`          | `GET`          | Boolean status of AWS integrations (no secrets/ARNs exposed)                  |
+| `/api/winter/preferences`         | `GET` / `POST` | Read or save alert thresholds and cooldown settings                           |
+| `/api/winter/alerts`              | `POST`         | Evaluate and optionally publish opt-in alert to Amazon SNS                    |
+| `/api/winter/reports`             | `POST`         | Archive JSON winter safety summary report to Amazon S3                        |
+
+### Environment Variables
+
+See `.env.example` for full details:
+
+- `GEMINI_API_KEY` — Server-side Google AI Studio key (optional; offline guide works without it)
+- `OPENAQ_API_KEY` — Optional OpenAQ v3 key for physical ground stations
+- `AWS_API_GATEWAY_URL` / `AWS_API_GATEWAY_TOKEN` — Deployed API Gateway HTTP API URL (Option A)
+- `AWS_REGION`, `DYNAMODB_HISTORY_TABLE`, `DYNAMODB_PREFS_TABLE`, `SNS_TOPIC_ARN`, `S3_REPORTS_BUCKET` — Direct AWS SDK v3 config (Option B)
+
+### AWS SAM Deployment Instructions
+
+1. Install dependencies inside `aws/lambdas/`:
+   ```bash
+   cd aws/lambdas && npm install && cd ../..
+   ```
+2. Build and deploy the least-privilege SAM stack (requires CloudFormation, IAM, Lambda, API Gateway, DynamoDB, SNS, and S3 permissions):
+   ```bash
+   sam build --template-file aws/template.yaml
+   sam deploy --guided
+   ```
+3. Copy the stack outputs (`ApiGatewayUrl`, `HistoryTableName`, `PreferencesTableName`, `AlertsTopicArn`, `ReportsBucketName`) into Vercel Project Settings or your server `.env` file (never prefix with `VITE_`).
+
+### Testing the Upgraded App
+
+```bash
+npm run format
+npm run check       # Prettier + oxlint + tsc + Vitest coverage + Vite build + dist/i18n/catalogue audits
+npm run test:e2e    # Optional Playwright real-browser E2E tests
+```

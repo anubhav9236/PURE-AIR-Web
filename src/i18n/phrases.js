@@ -180,7 +180,36 @@ export const PHRASES = {
   'Limit high-intensity fetch/running games on lawns during high AQI hours':
     'उच्च AQI घंटों में बगीचे पर तेज़ दौड़-भाग वाले खेल सीमित रखें',
   'Shorten bathroom walks to 5-10 minutes during morning inversion peak':
-    'सुबह की उलटना के चरम में बाहर निकलने का समय 5-10 मिनट तक सीमित रखें'
+    'सुबह की उलटना के चरम में बाहर निकलने का समय 5-10 मिनट तक सीमित रखें',
+  Clear: 'साफ़',
+  'Mist / Haze': 'हल्की धुंध / कोहरा',
+  'Moderate Fog': 'मध्यम कोहरा',
+  'Dense Fog': 'घना कोहरा',
+  'Clear sky': 'साफ़ आसमान',
+  'Mainly clear': 'मुख्यतः साफ़',
+  'Partly cloudy': 'आंशिक रूप से बादल',
+  Overcast: 'घने बादल',
+  Fog: 'कोहरा',
+  'Depositing rime fog': 'जमने वाला कोहरा',
+  'Light drizzle': 'हल्की बूंदाबांदी',
+  'Moderate drizzle': 'मध्यम बूंदाबांदी',
+  'Dense drizzle': 'तेज़ बूंदाबांदी',
+  'Slight rain': 'हल्की बारिश',
+  'Moderate rain': 'मध्यम बारिश',
+  'Heavy rain': 'तेज़ बारिश',
+  'Condition unavailable': 'मौसम स्थिति उपलब्ध नहीं',
+  'Estimated atmospheric state': 'अनुमानित वायुमंडलीय स्थिति',
+  'Direct visibility sensor unavailable; fog risk is estimated from temperature and humidity.':
+    'प्रत्यक्ष दृश्यता सेंसर उपलब्ध नहीं है; कोहरे का जोखिम तापमान और आर्द्रता से अनुमानित है।',
+  Favorable: 'अनुकूल',
+  'Moderate Caution': 'मध्यम सावधानी',
+  'Poor / Restricted': 'खराब / सीमित',
+  'Unsafe / High Risk': 'असुरक्षित / उच्च जोखिम',
+  'Air Quality (AQI / PM2.5)': 'वायु गुणवत्ता (AQI / PM2.5)',
+  'Fog & Visibility': 'कोहरा और दृश्यता',
+  'Cold & Inversion Stress': 'ठंड और इनवर्जन दबाव',
+  'Humidity & Smog Trapping': 'आर्द्रता और स्मॉग जमाव',
+  Unavailable: 'अनुपलब्ध'
 };
 
 /**

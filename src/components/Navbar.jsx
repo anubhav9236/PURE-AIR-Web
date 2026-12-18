@@ -8,7 +8,9 @@ import {
   X,
   Languages,
   ShieldCheck,
-  Settings
+  Settings,
+  LocateFixed,
+  Loader2
 } from 'lucide-react';
 import Modal from './Modal';
 import { useLanguage } from '../i18n/languageContext.js';
@@ -17,6 +19,8 @@ import {
   getProviderStatus,
   setClientSuppliedKey
 } from '../services/geminiService.js';
+import { buildDynamicCityRecord, saveRecentLocation } from '../services/indiaLocations.js';
+import { reverseGeocodeIndia, searchAllIndiaLocations } from '../services/winterService.js';
 
 /**
  * @param {object} props
@@ -42,6 +46,12 @@ export default function Navbar({
   const { t, lang, toggleLang } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [isCityDropdownOpen, setIsCityDropdownOpen] = useState(false);
+  const [dynamicLocations, setDynamicLocations] = useState(
+    /** @type {import('../services/winter/locationClient.js').DynamicLocationResult[]} */ ([])
+  );
+  const [searchingAllIndia, setSearchingAllIndia] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [gpsError, setGpsError] = useState('');
   /** @type {[import('../types').ProviderStatus, Function]} */
   const [providerStatus, setProviderStatus] = useState({
     configured: false,
@@ -76,6 +86,74 @@ export default function Navbar({
     };
   }, [isCityDropdownOpen]);
 
+  // Debounced All-India geocoding search when the dropdown is open.
+  useEffect(() => {
+    if (!isCityDropdownOpen || searchQuery.trim().length < 2) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setSearchingAllIndia(true);
+      searchAllIndiaLocations(searchQuery.trim(), { signal: controller.signal })
+        .then((res) => {
+          setSearchingAllIndia(false);
+          if (res.ok) setDynamicLocations(res.results || []);
+          return res;
+        })
+        .catch(() => {
+          setSearchingAllIndia(false);
+          return null;
+        });
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isCityDropdownOpen, searchQuery]);
+
+  const handleUseMyLocation = () => {
+    setGpsError('');
+    if (!navigator.geolocation) {
+      setGpsError('Geolocation unsupported in this browser.');
+      return;
+    }
+    setLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude);
+        const lon = Number(pos.coords.longitude);
+        const rev = await reverseGeocodeIndia(lat, lon);
+        setLocatingGps(false);
+        const record = buildDynamicCityRecord(
+          rev.ok && rev.location
+            ? rev.location
+            : {
+                name: `Current (${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E)`,
+                state: 'India',
+                lat,
+                lon
+              }
+        );
+        saveRecentLocation({
+          id: record.id,
+          name: record.name,
+          state: record.state,
+          lat: record.lat,
+          lon: record.lon
+        });
+        onSelectHotspot(record);
+        setIsCityDropdownOpen(false);
+      },
+      () => {
+        setLocatingGps(false);
+        setGpsError('Location permission denied. Type any Indian city, town, or district.');
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  };
+
   // Probe the AI provider once on mount.
   useEffect(() => {
     let cancelled = false;
@@ -107,6 +185,7 @@ export default function Navbar({
       { id: 'scanner', label: t('nav.scanner'), badge: 'Vision' },
       { id: 'hacklab', label: t('nav.hacklab') },
       { id: 'impact', label: t('nav.impact') },
+      { id: 'winter', label: t('nav.winter'), badge: 'Live' },
       { id: 'chat', label: t('nav.chat') }
     ],
     [t]
@@ -228,14 +307,25 @@ export default function Navbar({
                       type="text"
                       placeholder={t('nav.searchCity')}
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSearchQuery(val);
+                        if (val.trim().length < 2) {
+                          setDynamicLocations([]);
+                          setSearchingAllIndia(false);
+                        }
+                      }}
                       className="w-full pl-9 pr-8 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-800 outline-none focus:border-teal-500"
                       autoFocus
                     />
                     {searchQuery && (
                       <button
                         type="button"
-                        onClick={() => setSearchQuery('')}
+                        onClick={() => {
+                          setSearchQuery('');
+                          setDynamicLocations([]);
+                          setSearchingAllIndia(false);
+                        }}
                         aria-label={t('nav.clearSearch')}
                         className="absolute right-2.5 top-2.5 text-slate-600 hover:text-slate-900 p-0.5"
                       >
@@ -243,6 +333,31 @@ export default function Navbar({
                       </button>
                     )}
                   </div>
+
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <button
+                      type="button"
+                      onClick={handleUseMyLocation}
+                      disabled={locatingGps}
+                      className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[11px] font-bold text-teal-900 transition"
+                    >
+                      {locatingGps ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>{t('winter.detectLocation')}</span>
+                    </button>
+                  </div>
+
+                  {gpsError && (
+                    <p
+                      role="alert"
+                      className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mb-2"
+                    >
+                      {gpsError}
+                    </p>
+                  )}
 
                   <span
                     id={`${searchId}-label`}
@@ -298,6 +413,46 @@ export default function Navbar({
                       );
                     })}
                   </ul>
+
+                  {(searchingAllIndia || dynamicLocations.length > 0) && (
+                    <div className="mt-2 pt-2 border-t border-slate-200">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-teal-800 px-2 py-1 flex items-center justify-between">
+                        <span>All-India Search</span>
+                        {searchingAllIndia && (
+                          <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                        )}
+                      </span>
+                      <div className="max-h-40 overflow-y-auto space-y-1">
+                        {dynamicLocations.map((loc) => (
+                          <button
+                            key={loc.id}
+                            type="button"
+                            onClick={() => {
+                              const rec = buildDynamicCityRecord(loc);
+                              saveRecentLocation({
+                                id: rec.id,
+                                name: rec.name,
+                                state: rec.state,
+                                district: rec.district,
+                                locality: rec.locality,
+                                lat: rec.lat,
+                                lon: rec.lon
+                              });
+                              onSelectHotspot(rec);
+                              setIsCityDropdownOpen(false);
+                              setSearchQuery('');
+                            }}
+                            className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-slate-800 hover:bg-teal-50 hover:text-teal-900 transition"
+                          >
+                            <span className="font-bold block truncate">{loc.name}</span>
+                            <span className="text-[11px] text-slate-600 block truncate">
+                              {[loc.district, loc.state].filter(Boolean).join(', ')} • {loc.source}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

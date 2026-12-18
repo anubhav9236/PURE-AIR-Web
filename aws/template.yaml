@@ -1,0 +1,199 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  PureAir Life Winter Hacks 2026 serverless backend: Amazon API Gateway HTTP API,
+  AWS Lambda (Node.js 22), Amazon DynamoDB, Amazon SNS, and Amazon S3 with
+  least-privilege IAM execution roles.
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: https://pureairweb-nine.vercel.app
+    Description: Origin allowed by API Gateway CORS configuration.
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 10
+    MemorySize: 256
+    Architectures:
+      - arm64
+
+Resources:
+  PureAirHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+          - http://localhost:5173
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - x-pureair-token
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+
+  PureAirWinterHistoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: cityId
+          AttributeType: S
+        - AttributeName: observedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: cityId
+          KeyType: HASH
+        - AttributeName: observedAt
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  PureAirAlertPreferencesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: subscriberId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: subscriberId
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  PureAirWinterAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: PureAir Life Winter Alerts
+
+  PureAirWinterReportsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldReports
+            Status: Enabled
+            ExpirationInDays: 90
+
+  TelemetrySnapshotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: lambdas/
+      Handler: telemetry.handler
+      Environment:
+        Variables:
+          DYNAMODB_HISTORY_TABLE: !Ref PureAirWinterHistoryTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PureAirWinterHistoryTable
+      Events:
+        GetHistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PureAirHttpApi
+            Path: /winter/history
+            Method: GET
+        SaveTelemetry:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PureAirHttpApi
+            Path: /winter/telemetry
+            Method: POST
+
+  PreferencesAlertFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: lambdas/
+      Handler: preferences.handler
+      Environment:
+        Variables:
+          DYNAMODB_PREFS_TABLE: !Ref PureAirAlertPreferencesTable
+          SNS_TOPIC_ARN: !Ref PureAirWinterAlertsTopic
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PureAirAlertPreferencesTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt PureAirWinterAlertsTopic.TopicName
+      Events:
+        GetPrefs:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PureAirHttpApi
+            Path: /winter/preferences
+            Method: GET
+        SavePrefs:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PureAirHttpApi
+            Path: /winter/preferences
+            Method: POST
+        PublishAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PureAirHttpApi
+            Path: /winter/alerts
+            Method: POST
+
+  ReportArchiveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: lambdas/
+      Handler: reports.handler
+      Environment:
+        Variables:
+          S3_REPORTS_BUCKET: !Ref PureAirWinterReportsBucket
+      Policies:
+        - S3WritePolicy:
+            BucketName: !Ref PureAirWinterReportsBucket
+        - S3ReadPolicy:
+            BucketName: !Ref PureAirWinterReportsBucket
+      Events:
+        ArchiveReport:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PureAirHttpApi
+            Path: /winter/reports
+            Method: POST
+        ListReports:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PureAirHttpApi
+            Path: /winter/reports
+            Method: GET
+
+Outputs:
+  ApiGatewayUrl:
+    Description: Amazon API Gateway HTTP API base URL
+    Value: !Sub 'https://${PureAirHttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
+  HistoryTableName:
+    Description: DynamoDB table storing historical AQI snapshots
+    Value: !Ref PureAirWinterHistoryTable
+  PreferencesTableName:
+    Description: DynamoDB table storing user alert preferences
+    Value: !Ref PureAirAlertPreferencesTable
+  AlertsTopicArn:
+    Description: Amazon SNS topic ARN for safety alerts
+    Value: !Ref PureAirWinterAlertsTopic
+  ReportsBucketName:
+    Description: Amazon S3 bucket storing archived winter reports
+    Value: !Ref PureAirWinterReportsBucket

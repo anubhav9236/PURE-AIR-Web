@@ -19,6 +19,7 @@ import { createGzip } from 'node:zlib';
 import { pipeline } from 'node:stream';
 
 import { handleGeminiApi, resolveApiKey } from './geminiProxy.js';
+import { handleWinterApi } from './winterApi.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -130,11 +131,15 @@ const server = createServer(async (req, res) => {
   // ---- API routes -------------------------------------------------------
   if (url.startsWith('/api/')) {
     try {
-      const handled = await handleGeminiApi(req, res, {
+      const handledGemini = await handleGeminiApi(req, res, {
         apiKey: resolveApiKey(),
         ip: req.socket?.remoteAddress
       });
-      if (handled) return;
+      if (handledGemini) return;
+      const handledWinter = await handleWinterApi(req, res, {
+        ip: req.socket?.remoteAddress
+      });
+      if (handledWinter) return;
     } catch {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: false, error: 'Internal server error.' }));

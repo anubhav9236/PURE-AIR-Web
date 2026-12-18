@@ -60,7 +60,7 @@ describe('Navbar', () => {
     renderNavbar({ activeTab: 'planner' });
 
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab');
-    expect(tabs).toHaveLength(6);
+    expect(tabs).toHaveLength(7);
 
     const selected = tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true');
     expect(selected).toHaveLength(1);

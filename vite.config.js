@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 import { handleGeminiApi, resolveApiKey } from './server/geminiProxy.js';
+import { handleWinterApi } from './server/winterApi.js';
 
 /**
  * Mount the Gemini proxy inside the Vite dev server.
@@ -33,14 +34,18 @@ function mountPureAirApi(server) {
     };
 
     const proxyRequest = async () => {
-      const handled = await handleGeminiApi(req, res, {
+      const handledGemini = await handleGeminiApi(req, res, {
         apiKey: resolveApiKey(),
         ip: req.socket?.remoteAddress
       });
-      if (!handled) {
+      if (handledGemini) return true;
+      const handledWinter = await handleWinterApi(req, res, {
+        ip: req.socket?.remoteAddress
+      });
+      if (!handledWinter) {
         next();
       }
-      return handled;
+      return handledWinter;
     };
 
     proxyRequest().catch(respondWithError);

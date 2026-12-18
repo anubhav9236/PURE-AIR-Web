@@ -22,8 +22,14 @@ import { translatePhrase } from '../i18n/phrases.js';
  * @param {import('../types').CityRecord} props.hotspot
  * @param {() => void} props.onNavigateToPlanner
  * @param {() => void} props.onNavigateToHackLab
+ * @param {() => void} [props.onNavigateToWinter]
  */
-export default function SmogShieldDashboard({ hotspot, onNavigateToPlanner, onNavigateToHackLab }) {
+export default function SmogShieldDashboard({
+  hotspot,
+  onNavigateToPlanner,
+  onNavigateToHackLab,
+  onNavigateToWinter
+}) {
   const { t, lang } = useLanguage();
   const [selectedVulnerability, setSelectedVulnerability] = useState('toddler');
 
@@ -219,6 +225,16 @@ export default function SmogShieldDashboard({ hotspot, onNavigateToPlanner, onNa
                 <ChevronRight className="w-4 h-4 text-slate-600" aria-hidden="true" />
               </button>
             </div>
+            {onNavigateToWinter && (
+              <button
+                type="button"
+                onClick={onNavigateToWinter}
+                className="w-full py-2 px-4 rounded-xl font-bold text-xs bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 transition flex items-center justify-center gap-1.5"
+              >
+                <span>{t('winter.dashboardJump')}</span>
+                <ChevronRight className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </div>

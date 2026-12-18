@@ -8,6 +8,10 @@
     {
       "source": "/api/gemini/status",
       "destination": "/api/gemini"
+    },
+    {
+      "source": "/api/winter/:subpath*",
+      "destination": "/api/winter"
     }
   ],
   "headers": [
